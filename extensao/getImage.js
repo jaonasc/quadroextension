@@ -57,6 +57,7 @@ var renderTextInFrontend = false;
 var renderTextCSS = 'text-align: center;\nborder-radius: 10%;';
 var textRenderMode = 'canvas'; // 'dom' | 'canvas' — front-end text rendering backend
 var textRepairMode = 'white'; // 'white' | 'background' | 'none'
+var mangaOCR = false;
 var minFontSize = 14;
 var password = "";
 var displayName = "";
@@ -128,7 +129,7 @@ async function saveTranslationResultToDB(originalDataURL, translatedDataURL, img
   }
 }
 
-function quadroSignature() { return QuadroCore.signature({sourceLang,targetLang,useOpenAI,openaiURL,openaiModel,openaiPrompt,openaiExtraParams,defaultPresetTranslation,paddleDetModel,paddleRecModel,textRepairMode,useYOLOForJapanese,useYOLODetection,paddleOCRParamsSig}); }
+function quadroSignature() { return QuadroCore.signature({sourceLang,targetLang,useOpenAI,openaiURL,openaiModel,openaiPrompt,openaiExtraParams,defaultPresetTranslation,paddleDetModel,paddleRecModel,textRepairMode,useYOLOForJapanese,useYOLODetection,paddleOCRParamsSig,mangaOCR}); }
 
 async function checkTranslationCache(originalDataURL) {
   if (!useTranslationCache) return null;
@@ -363,7 +364,8 @@ globalThis.QuadroSettingsReady = new Promise(resolve => chrome.storage.local.get
     saveTranslationResult: true,
     useTranslationCache: true,
     autoScroll: false,
-    textRepairMode: 'white'
+    textRepairMode: 'white',
+    mangaOCR: false
 }, async function(items) {
     if (items.serverURL) {
         serverURL = items.serverURL;
@@ -398,6 +400,7 @@ globalThis.QuadroSettingsReady = new Promise(resolve => chrome.storage.local.get
     if (items.textRepairMode !== undefined) {
         textRepairMode = items.textRepairMode;
     }
+    mangaOCR = items.mangaOCR === true;
     if (items.minFontSize != undefined) {
         minFontSize = items.minFontSize;
     }
@@ -1631,6 +1634,25 @@ function importantCss(css) {
     }).join(';');
 }
 
+// Repair only ink selected from individual OCR lines. Uncertain regions remain
+// original rather than being covered with a rectangular background.
+function repairLocalTextPixels(ctx, boxes) {
+    if (textRepairMode !== 'inpaint' || typeof QuadroInpaint === 'undefined') return;
+    const width = ctx.canvas.width, height = ctx.canvas.height;
+    // Match the local repair budget before canvas readback allocates RGBA.
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width * height > 20000000) return;
+    try {
+        const pixels = ctx.getImageData(0, 0, width, height);
+        const repaired = QuadroInpaint.repair(pixels, boxes);
+        if (repaired.repairedPixels) {
+            pixels.data.set(repaired.data);
+            ctx.putImageData(pixels, 0, 0);
+        }
+    } catch (error) {
+        console.warn('[Quadro] Local text repair unavailable; preserving original pixels.', error);
+    }
+}
+
 async function renderTranslatedImageDOM(base64Image, boxes) {
     const img = await loadImageElement(base64Image);
     const natW = img.naturalWidth;
@@ -1702,7 +1724,7 @@ async function renderTranslatedImageDOM(base64Image, boxes) {
             'width:' + c.w + 'px;height:' + c.h + 'px;' +
             renderTextCSS
         );
-        if (textRepairMode === 'none') {
+        if (textRepairMode === 'none' || textRepairMode === 'inpaint') {
             // Don't paint a background over the original text; just overlay.
             elCSS += ';background-color:transparent!important;';
         } else if (textRepairMode === 'background') {
@@ -1742,6 +1764,7 @@ async function renderTranslatedImageDOM(base64Image, boxes) {
         out.height = natH;
         const ctx = out.getContext('2d');
         ctx.drawImage(img, 0, 0, natW, natH);
+        repairLocalTextPixels(ctx, boxes);
         ctx.drawImage(overlayCanvas, 0, 0, natW, natH);
         return out.toDataURL('image/webp', 0.8);
     } finally {
@@ -1762,6 +1785,7 @@ function renderTranslatedImageCanvas(base64Image, boxes) {
             const ctx = c.getContext('2d');
 
             ctx.drawImage(img, 0, 0);
+            repairLocalTextPixels(ctx, boxes);
 
             const clampBox = function(x, y, w, h) {
                 x = Math.max(0, x);
@@ -1807,7 +1831,7 @@ function renderTranslatedImageCanvas(base64Image, boxes) {
                     const detected = detectBackgroundColor(img, box);
                     if (detected) fillColor = detected;
                 }
-                if (textRepairMode !== 'none') {
+                if (textRepairMode !== 'none' && textRepairMode !== 'inpaint') {
                     ctx.fillStyle = fillColor;
                     fillRoundRect(ctx, tx, ty, bw2, bh2, textStyle.borderRadius);
                 }
@@ -2339,6 +2363,8 @@ function injectPaddleLibrariesIntoPage() {
     ]).then(function() {
         return loadLibrary(chrome.runtime.getURL('paddleocr/esearch-ocr/dist/esearch-ocr.umd.js'), 'text/javascript');
     }).then(function() {
+        return loadLibrary(chrome.runtime.getURL('quadro-ocr-policy.js'), 'text/javascript');
+    }).then(function() {
         return loadLibrary(chrome.runtime.getURL('paddleocr/page-ocr.js'), 'text/javascript');
     });
 }
@@ -2365,8 +2391,12 @@ function injectPaddleLibraries() {
 
 function ensurePaddleModel(sourceLang) {
     var modelInfo = getPaddleModelInfo(sourceLang);
+    // The detector normally limits inputs to 736px internally. Preserve the
+    // manga tiles' detail, and reinitialize when switching profiles so the
+    // higher limit cannot leak into standard OCR.
+    var profileKey = modelInfo.modelKey + (mangaOCR ? ':manga-v1' : '');
     console.log('[ImageTrans] PaddleOCR model:', modelInfo.modelKey, '| det:', modelInfo.detUrl, '| rec:', modelInfo.recUrl);
-    if (paddleCurrentModelKey === modelInfo.modelKey && paddleInitDone) {
+    if (paddleCurrentModelKey === profileKey && paddleInitDone) {
         return Promise.resolve();
     }
     // Read the dictionary here rather than letting the OCR side fetch it, since
@@ -2386,11 +2416,11 @@ function ensurePaddleModel(sourceLang) {
                 recPath: modelInfo.recUrl,
                 dicPath: modelInfo.dicUrl,
                 dicText: dicText,
-                modelKey: modelInfo.modelKey,
+                modelKey: profileKey,
                 wasmPath: chrome.runtime.getURL('paddleocr/'),
                 executionProvider: effectiveExecutionProvider(),
-                extraParams: paddleOCRParams,
-                requestId: 'init_' + modelInfo.modelKey
+                extraParams: mangaOCR ? Object.assign({}, paddleOCRParams, {det_limit_side_len: 1536}) : paddleOCRParams,
+                requestId: 'init_' + profileKey
             });
         });
     });
@@ -2409,6 +2439,7 @@ function doPaddleOCRRequest(dataURL, sourceLang, scale) {
             requestId: requestId,
             xSpacing: xSpacing,
             ySpacing: ySpacing,
+            mangaOCR: !!mangaOCR,
             executionProvider: effectiveExecutionProvider()
         };
         if (useYOLO) {
@@ -2435,6 +2466,13 @@ function paddleOCR(imageDataURL, sourceLang) {
         var img = info.img;
         var w = info.w;
         var h = info.h;
+
+        if (mangaOCR) {
+            // The sandbox owns bounded overlapping tiles and restores their
+            // coordinates. Sending the original avoids destroying tiny ink
+            // before those tiles can be extracted.
+            return doPaddleOCRRequest(imageDataURL, sourceLang, 1);
+        }
 
         if (h / w <= 4) {
             // Normal case: downscale the whole image and OCR
@@ -5878,6 +5916,7 @@ chrome.storage.onChanged.addListener(function(changes, areaName) {
     if (changes.renderTextCSS) renderTextCSS = changes.renderTextCSS.newValue;
     if (changes.textRenderMode !== undefined) textRenderMode = changes.textRenderMode.newValue;
     if (changes.textRepairMode !== undefined) textRepairMode = changes.textRepairMode.newValue;
+    if (changes.mangaOCR !== undefined) mangaOCR = changes.mangaOCR.newValue === true;
     if (changes.minFontSize !== undefined) minFontSize = changes.minFontSize.newValue;
     if (changes.sourceLang) sourceLang = changes.sourceLang.newValue;
     if (changes.targetLang) targetLang = changes.targetLang.newValue;

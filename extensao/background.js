@@ -610,6 +610,9 @@ chrome.contextMenus.onClicked.addListener(async(info,tab) => {
 
 // Listen for keyboard shortcut commands
 chrome.commands.onCommand.addListener(function(command) {
+  if(command==='quadro-translate-visible'){
+    chrome.tabs.query({active:true,currentWindow:true},tabs=>{if(tabs[0])browser.tabs.sendMessage(tabs[0].id,{action:'quadro:translate-visible'},{frameId:0}).catch(()=>chrome.action.setTitle({tabId:tabs[0].id,title:'Quadro · Recarregue o site para ativar o atalho.'}));});
+  }
   if (command === "screen-capture-ocr") {
     chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
       if (tabs.length > 0) {

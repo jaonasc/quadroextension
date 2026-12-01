@@ -1,7 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
+$('save-shortcut').onclick=async()=>{try{const shortcut=$('visible-shortcut').value.trim();if(!shortcut)throw Error('Informe uma combinação de teclas.');await browser.commands.update({name:'quadro-translate-visible',shortcut});await browser.storage.local.set({visibleShortcut:shortcut});const commands=await browser.commands.getAll();$('visible-shortcut').value=commands.find(command=>command.name==='quadro-translate-visible')?.shortcut||shortcut;$('shortcut-status').textContent='Atalho salvo.';}catch(e){$('shortcut-status').textContent='Não foi possível salvar o atalho: '+e.message;}};
+if(browser.commands?.getAll)browser.commands.getAll().then(commands=>{const command=commands.find(item=>item.name==='quadro-translate-visible');if(command)$('visible-shortcut').value=command.shortcut;}).catch(()=>{});
 const fields = ['openaiURL','openaiModel','openaiKey'];
-const defaults = {sourceLang:'ja',useOpenAI:false,openaiURL:'',openaiKey:'',openaiModel:'',openaiPrompt:QuadroCore.prompt,paddleExecutionProvider:'wasm',useYOLOForJapanese:false,useTranslationCache:true,aiProvider:'',apiProfiles:{}};
+const defaults = {sourceLang:'ja',useOpenAI:false,openaiURL:'',openaiKey:'',openaiModel:'',openaiPrompt:QuadroCore.prompt,paddleExecutionProvider:'wasm',useYOLOForJapanese:false,useTranslationCache:true,aiProvider:'',apiProfiles:{},mangaOCR:false,textRepairMode:'white'};
 const drafts = new Map();
 let activeProvider = 'custom';
 function snapshot() {return Object.fromEntries(fields.map(id=>[id,$(id).value]));}
@@ -61,7 +63,7 @@ $('settings').onsubmit=async event=>{
       if(activeProvider==='openrouter' && !($('openaiModel').value==='openrouter/free' || $('openaiModel').value.endsWith(':free')))throw Error('Neste perfil grátis do OpenRouter, use openrouter/free ou um modelo terminado em :free.');
     }
     drafts.set(activeProvider,{...snapshot(),openaiURL:base,openaiKey:$('openaiKey').value.trim(),openaiModel:$('openaiModel').value.trim()});
-    await browser.storage.local.set({aiProvider:activeProvider,apiProfiles:Object.fromEntries(drafts),sourceLang:$('sourceLang').value,targetLang:'pt-BR',translationMode:'local',ocrMethod:'paddleocr',defaultPresetTranslation:'mymemory',useOpenAI:ai,openaiURL:base,openaiKey:$('openaiKey').value.trim(),openaiModel:$('openaiModel').value.trim(),openaiPrompt:$('openaiPrompt').value,openaiExtraParams:'{}',useYOLOForJapanese:$('quality').value==='quality',paddleExecutionProvider:$('paddleExecutionProvider').value,paddleDetModel:'small',paddleRecModel:'small',textRenderMode:'canvas',renderTextInFrontend:true,saveTranslationResult:$('cache').checked,useTranslationCache:$('cache').checked,sendRequestsViaBackground:true,uiLanguage:'pt_BR'});
+    await browser.storage.local.set({aiProvider:activeProvider,apiProfiles:Object.fromEntries(drafts),sourceLang:$('sourceLang').value,targetLang:'pt-BR',translationMode:'local',ocrMethod:'paddleocr',defaultPresetTranslation:'mymemory',useOpenAI:ai,openaiURL:base,openaiKey:$('openaiKey').value.trim(),openaiModel:$('openaiModel').value.trim(),openaiPrompt:$('openaiPrompt').value,openaiExtraParams:'{}',mangaOCR:$('quality').value==='manga',textRepairMode:$('textRepairMode').value,useYOLOForJapanese:['quality','manga'].includes($('quality').value),paddleExecutionProvider:$('paddleExecutionProvider').value,paddleDetModel:'small',paddleRecModel:'small',textRenderMode:'canvas',renderTextInFrontend:true,saveTranslationResult:$('cache').checked,useTranslationCache:$('cache').checked,sendRequestsViaBackground:true,uiLanguage:'pt_BR'});
     status('Salvo! A próxima tradução usa estas preferências.');
   } catch(e) {status(e.message);}
 };
@@ -77,7 +79,7 @@ $('clear-cache').onclick=async()=>{try{const result=await browser.runtime.sendMe
       status('O modelo anterior foi desativado. Escolhemos um substituto; salve as preferências.');
     }
     drafts.set(activeProvider,snapshot());
-    $('aiProvider').value=activeProvider;$('engine').value=s.useOpenAI?'ai':'free';$('quality').value=s.useYOLOForJapanese?'quality':'balanced';$('cache').checked=s.useTranslationCache;
+    $('aiProvider').value=activeProvider;$('engine').value=s.useOpenAI?'ai':'free';$('quality').value=s.mangaOCR?'manga':s.useYOLOForJapanese?'quality':'balanced';$('textRepairMode').value=s.textRepairMode||'white';$('cache').checked=s.useTranslationCache;
     providerUI();toggle();
   } catch(e) {status(e.message);}
 })();

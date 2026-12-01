@@ -1,4 +1,4 @@
-const {Builder,By}=require('selenium-webdriver'),firefox=require('selenium-webdriver/firefox');
+const {Builder,By,Key}=require('selenium-webdriver'),firefox=require('selenium-webdriver/firefox');
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS='1';
 (async()=>{
@@ -13,9 +13,17 @@ process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS='1';
     await driver.get(`http://127.0.0.1:${port}/chapter`);const sourceHandle=await driver.getWindowHandle();
     await driver.wait(()=>driver.findElement(By.id('p2')).getAttribute('src').then(src=>src?.startsWith('data:image/')),10000);
     await driver.switchTo().newWindow('tab');const controlHandle=await driver.getWindowHandle();await driver.get(`moz-extension://${uuid}/options.html`);
-    await driver.executeAsyncScript(`const done=arguments[0];browser.storage.local.set({sourceLang:'en',targetLang:'pt-BR',useOpenAI:false,useYOLOForJapanese:false,paddleExecutionProvider:'wasm',paddleRecModel:'small'}).then(()=>done(true));`);
+    await driver.executeAsyncScript(`const [enhanced,done]=arguments;browser.storage.local.set({sourceLang:'en',targetLang:'pt-BR',useOpenAI:false,useYOLOForJapanese:enhanced,mangaOCR:enhanced,textRepairMode:enhanced?'inpaint':'white',paddleExecutionProvider:'wasm',paddleRecModel:'small'}).then(()=>done(true));`,process.argv.includes('--enhanced'));
     const call=(action,extra={})=>driver.executeAsyncScript(`const [port,action,extra,done]=arguments;browser.tabs.query({}).then(tabs=>browser.tabs.sendMessage(tabs.find(tab=>tab.url?.startsWith('http://127.0.0.1:'+port+'/')).id,{action,...extra})).then(done,e=>done({error:e.message}));`,port,action,extra);
     let state=await call('quadro:list');assert.equal(state.images.length,2);assert.equal(state.reader.ready,false);
+    if(process.argv.includes('--enhanced')){
+      await driver.executeAsyncScript(`const done=arguments[0];browser.commands.update({name:'quadro-translate-visible',shortcut:'Alt+Shift+Q'}).then(()=>browser.storage.local.set({visibleShortcut:'Alt+Shift+Q'})).then(()=>done(true));`);
+      await driver.switchTo().window(sourceHandle);await driver.actions().keyDown(Key.ALT).keyDown(Key.SHIFT).sendKeys('q').keyUp(Key.SHIFT).keyUp(Key.ALT).perform();
+      await driver.wait(()=>driver.executeScript("return document.body.classList.contains('imagetrans-wait') || [...document.images].some(img=>img.hasAttribute('target-src'));"),10000,'Atalho não iniciou na aba ativa');
+      await driver.switchTo().window(controlHandle);
+      await driver.wait(async()=>{const current=await call('quadro:list');return current.images.some(im=>im.status!=='idle');},10000,'Atalho não iniciou tradução visível');
+      console.log('SHORTCUT real Alt+Shift+Q started visible image');
+    }
     const selectedIds=state.images.map(im=>im.id).reverse();
     for(const id of selectedIds)await call('quadro:translate',{ids:[id]});
     console.log('READER_BATCH translating two real OCR pages separately');

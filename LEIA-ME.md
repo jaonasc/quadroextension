@@ -14,6 +14,16 @@ Essa instalação temporária dura até reiniciar o Firefox. O pacote não está
 
 ## Traduzir
 
+### OCR de mangá e reconstrução de fundo — versão 1.4
+
+Em **Configurações → Qualidade e velocidade**, escolha **Mangá detalhado** para dar mais atenção ao texto pequeno e à organização das colunas japonesas. A análise em recortes sobrepostos preserva detalhe em páginas grandes e remove resultados duplicados nas interseções. Esse perfil pode consumir mais tempo e memória que Equilibrado. Letras estilizadas e efeitos sonoros ainda podem exigir revisão.
+
+Em **Limpeza do texto original**, escolha **Reconstruir fundo · experimental** para reparar a tinta reconhecida usando pixels próximos da própria imagem. O processamento é local e preserva pixels fora da máscara de reparo. Não é um modelo neural de restauração; desenhos complexos, retículas e texto encostado em bordas podem deixar artefatos. Os modos Balões brancos, Cor do fundo e Sobrepor sem limpar continuam disponíveis.
+
+Depois de alterar o perfil ou a limpeza, salve, recarregue o site e traduza novamente para comparar os resultados.
+
+**Atalho de tradução:** `Ctrl+Shift+Y` traduz a imagem com maior área visível na tela. Role até a página desejada e pressione a combinação, sem abrir menus. Em Configurações, altere o campo **Atalho para traduzir a imagem visível** e clique em **Salvar atalho**; o Firefox valida a combinação. O atalho opera no documento principal; imagens dentro de outro frame continuam acessíveis pelo menu de contexto nesse frame.
+
 ### Ler várias páginas em outra guia — versão 1.3
 
 1. Abra o menu do Quadro no site e selecione **duas ou mais imagens**.

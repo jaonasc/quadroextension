@@ -700,6 +700,108 @@
     return boxes;
   }
 
+  async function loadOCRImage(imageDataURL) {
+    return new Promise(function(resolve, reject) {
+      const img = new Image();
+      img.onload = function() { resolve(img); };
+      img.onerror = function() { reject(new Error('Failed to load image for OCR')); };
+      img.src = imageDataURL;
+    });
+  }
+
+  async function doOCRManga(imageDataURL, sourceLang, xSpacing, ySpacing, yoloUrl) {
+    const policy = window.QuadroOCRPolicy;
+    // Keep the established pipeline usable if a browser blocks the optional
+    // helper script. This profile uses the same installed Paddle/YOLO models.
+    if (!policy) {
+      console.warn('[Quadro] Manga OCR policy unavailable; using standard OCR.');
+      return yoloUrl ? doOCRYolo(imageDataURL, sourceLang, xSpacing, ySpacing, yoloUrl) : doOCR(imageDataURL, sourceLang, xSpacing, ySpacing);
+    }
+    const img = await loadOCRImage(imageDataURL);
+    const width = img.naturalWidth || img.width, height = img.naturalHeight || img.height;
+    const tiles = policy.planTiles(width, height);
+    let items = [], successes = 0, firstError;
+    for (const tile of tiles) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(tile.width * tile.scale));
+      canvas.height = Math.max(1, Math.round(tile.height * tile.scale));
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, tile.x, tile.y, tile.width, tile.height, 0, 0, canvas.width, canvas.height);
+      try {
+        // Run detection over all ink, including SFX outside YOLO balloons. Do
+        // not gate text by a balloon class or fabricate low-confidence glyphs.
+        const result = await Paddle.ocr(canvas);
+        items.push(...policy.mapTileItems(result.src, tile, width, height));
+        successes++;
+      } catch (err) {
+        firstError = firstError || err;
+        console.warn('[Quadro] Manga OCR tile failed:', err.message);
+      } finally {
+        canvas.width = 1; canvas.height = 1;
+      }
+    }
+    items = policy.deduplicate(items);
+    if (yoloUrl) {
+      // YOLO supplements uncovered large/stylized regions, rather than filtering
+      // the tiled detector. Its overview and at most eight crops have a fixed
+      // memory/inference budget as well.
+      let overview;
+      try {
+        await ensureYOLOModel(yoloUrl);
+        const overviewScale = Math.min(1, 1536 / Math.max(width, height));
+        overview = document.createElement('canvas');
+        overview.width = Math.max(1, Math.round(width * overviewScale));
+        overview.height = Math.max(1, Math.round(height * overviewScale));
+        overview.getContext('2d').drawImage(img, 0, 0, overview.width, overview.height);
+        const detections = await runYOLO(overview);
+        let recovered = 0;
+        for (const det of detections) {
+          if (recovered >= 8) break;
+          const b = det.bbox.map(v=>v / overviewScale);
+          const x = Math.max(0, b[0]), y = Math.max(0, b[1]);
+          const w = Math.min(width, b[2]) - x, h = Math.min(height, b[3]) - y;
+          if (w < 4 || h < 4) continue;
+          const covered = items.some(item=>{
+            const xs=item.box.map(p=>p[0]), ys=item.box.map(p=>p[1]);
+            const l=Math.min(...xs), t=Math.min(...ys), r=Math.max(...xs), bottom=Math.max(...ys);
+            const area=Math.max(0,Math.min(x+w,r)-Math.max(x,l))*Math.max(0,Math.min(y+h,bottom)-Math.max(y,t));
+            return area / (w*h) >= .35;
+          });
+          if (covered) continue;
+          recovered++;
+          const scale = Math.min(1.5, 1536 / Math.max(w,h));
+          const crop = document.createElement('canvas');
+          crop.width = Math.max(1,Math.round(w*scale)); crop.height = Math.max(1,Math.round(h*scale));
+          crop.getContext('2d').drawImage(img,x,y,w,h,0,0,crop.width,crop.height);
+          try {
+            const result = await Paddle.ocr(crop);
+            let cropItems = policy.mapTileItems(result.src,{x,y,width:w,height:h,scale},width,height);
+            if (!cropItems.length) {
+              // Recognize only the pixels that YOLO actually detected. A blank
+              // detector result stays blank unless the recognizer reads text.
+              const rec = await Paddle.recognize(crop);
+              const text = (rec || []).map(r=>r.text || '').join('').trim();
+              if (text) cropItems = [{text,box:[[x,y],[x+w,y],[x+w,y+h],[x,y+h]],edgeDistance:0}];
+            }
+            items.push(...cropItems);
+          } catch (err) {
+            console.warn('[Quadro] Manga OCR recovery failed:', err.message);
+          } finally { crop.width=1; crop.height=1; }
+        }
+      } catch (err) {
+        console.warn('[Quadro] Optional YOLO recovery unavailable:', err.message);
+      } finally { if (overview) { overview.width=1; overview.height=1; } }
+    }
+    if (!successes && !items.length && firstError) throw firstError;
+    const groups = policy.mergeMangaItems(items, sourceLang, xSpacing, ySpacing);
+    return groups.map(group=>{
+      const b=group.box;
+      return {text:group.text,geometry:{X:b[0][0],Y:b[0][1],width:b[2][0]-b[0][0],height:b[2][1]-b[0][1]},sourceOCR:group.sourceOCR};
+    });
+  }
+
   async function doOCR(imageDataURL, sourceLang, xSpacing, ySpacing) {
     const img = new Image();
     img.src = imageDataURL;
@@ -786,7 +888,9 @@
             if (!paddleReady) {
               throw new Error('PaddleOCR not initialized');
             }
-            const boxes = await doOCR(data.imageDataURL, data.sourceLang, data.xSpacing, data.ySpacing);
+            const boxes = data.mangaOCR
+              ? await doOCRManga(data.imageDataURL, data.sourceLang, data.xSpacing, data.ySpacing)
+              : await doOCR(data.imageDataURL, data.sourceLang, data.xSpacing, data.ySpacing);
             postToHost({
               source: 'imagetrans-extension',
               type: 'PADDLE_OCR_RESULT',
@@ -812,7 +916,9 @@
             if (!paddleReady) {
               throw new Error('PaddleOCR not initialized');
             }
-            const boxes = await doOCRYolo(data.imageDataURL, data.sourceLang, data.xSpacing, data.ySpacing, data.yoloModelUrl);
+            const boxes = data.mangaOCR
+              ? await doOCRManga(data.imageDataURL, data.sourceLang, data.xSpacing, data.ySpacing, data.yoloModelUrl)
+              : await doOCRYolo(data.imageDataURL, data.sourceLang, data.xSpacing, data.ySpacing, data.yoloModelUrl);
             postToHost({
               source: 'imagetrans-extension',
               type: 'PADDLE_OCR_RESULT',

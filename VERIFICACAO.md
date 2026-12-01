@@ -1,5 +1,14 @@
 # Verificação — Quadro PT-BR
 
+## Atualização 1.4.0 — OCR mangá, fundo e atalho
+
+- OCR: recortes sobrepostos limitados, coordenadas restauradas, ordem vertical japonesa e deduplicação de leituras conflitantes da mesma região; testes preservam SFX repetidos em posições diferentes. Usa modelos existentes, sem benchmark de acurácia em mangá real.
+- Reconstrução: máscara de tinta e patches locais testados em gradiente/retícula com preservação de bordas e pixels externos. Limites de área verificados antes de ler/copiar pixels. É reparo tradicional experimental, sem modelo neural.
+- Atalho Ctrl+Shift+Y editável via comandos do Firefox, com fallback de teclado confiável na página principal, sem disparo por eventos fabricados ou campos de digitação. Imagem escolhida pela área visível.
+- Firefox real: atalho alterado para Alt+Shift+Q iniciou a tradução na aba ativa; perfil aprimorado e inpaint completaram OCR/tradução reais de fixture sintética em inglês, seleção conjunta e leitor persistente. Não comprova perfeição de japonês estilizado/SFX ou restauração de arte complexa.
+- Revisão corrigiu alocação excessiva em páginas grandes e deduplicação que concatenava textos quase iguais sobrepostos.
+
+
 ## Atualização 1.3.1 — leitor acessível e fonte próxima da original
 
 - Verificação final: `npm test` 65/65, sintaxe dos arquivos alterados válida, lint zero erros/zero notices e 15 avisos herdados. Firefox com o ZIP completo confirmou tradução individual das duas páginas seguida de seleção conjunta, abertura do leitor em ordem e persistência após fechar origem/recarregar.

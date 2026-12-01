@@ -15,7 +15,7 @@ Textos da cena: {texts}`;
     return value;
   }
   function signature(s) {
-    return JSON.stringify([s.sourceLang,s.targetLang,!!s.useOpenAI,s.useOpenAI ? [s.openaiURL,s.openaiModel,s.openaiPrompt,s.openaiExtraParams] : s.defaultPresetTranslation,s.paddleDetModel,s.paddleRecModel,s.textRepairMode,s.useYOLOForJapanese,s.useYOLODetection,s.paddleOCRParamsSig,'quadro-renderer-v2']);
+    return JSON.stringify([s.sourceLang,s.targetLang,!!s.useOpenAI,s.useOpenAI ? [s.openaiURL,s.openaiModel,s.openaiPrompt,s.openaiExtraParams] : s.defaultPresetTranslation,s.paddleDetModel,s.paddleRecModel,s.textRepairMode,s.useYOLOForJapanese,s.useYOLODetection,s.paddleOCRParamsSig,s.mangaOCR,'quadro-renderer-v3']);
   }
   async function mapLimit(values, concurrency, fn) {
     const results = new Array(values.length); let next = 0; let failure;

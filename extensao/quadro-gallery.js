@@ -145,6 +145,20 @@ globalThis.QuadroGallery = (() => {
     if(batch.length>=2 && !(readerBatch?.pages.length===batch.length&&batch.every((item,index)=>readerBatch.pages[index].id===item.id&&readerBatch.pages[index].src===item.src)))readerBatch={id:++readerSequence,revision:0,pages:batch.map(item=>({id:item.id,src:item.src})),sessionId:null};
   }
   function selectReader(selected){chooseReader(selected);return state();}
+  function translateVisible(){
+    list();let best=null,bestScore=0;
+    for(const item of entries.values()){
+      const img=item.img;if(!img.isConnected)continue;
+      const style=getComputedStyle(img);if(style.display==='none'||style.visibility==='hidden'||(style.opacity!==''&&Number(style.opacity)===0))continue;
+      const r=img.getBoundingClientRect(),w=Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left)),h=Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));
+      if(w<40||h<40)continue;
+      const score=w*h;if(score>bestScore){best=item;bestScore=score;}
+    }
+    if(!best){toast('Nenhuma imagem visível para traduzir. Role até uma página da HQ.');return {ok:false,error:'Nenhuma imagem visível para traduzir.'};}
+    if(best.status==='done')toast('Esta imagem já está traduzida.');
+    else enqueue([best.id]);
+    return {ok:true,id:best.id};
+  }
   function enqueue(selected) {
     const inventory=list();
     chooseReader(selected,inventory);
@@ -201,6 +215,7 @@ globalThis.QuadroGallery = (() => {
     if(!request?.action?.startsWith('quadro:'))return;
     try {
       if(request.action==='quadro:list')respond(state());
+      else if(request.action==='quadro:translate-visible')respond(translateVisible());
       else if(request.action==='quadro:reader-select')respond(selectReader(request.ids||[]));
       else if(request.action==='quadro:open-reader'){openReader().then(respond,e=>respond({error:e.message}));return true;}
       else if(request.action==='quadro:translate')respond(enqueue(request.ids || []));
@@ -209,5 +224,5 @@ globalThis.QuadroGallery = (() => {
       else if(request.action==='quadro:locate') {entries.get(request.id)?.img.scrollIntoView({behavior:'smooth',block:'center'});respond({ok:true});}
     } catch(e){respond({error:e.message});}
   });
-  return {list,replace,restore,remember,enqueue,state,stop,contextMenu,selectReader,exportBatch,openReader,idle:()=>drain};
+  return {list,replace,restore,remember,enqueue,state,stop,contextMenu,selectReader,translateVisible,exportBatch,openReader,idle:()=>drain};
 })();

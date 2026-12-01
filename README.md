@@ -8,6 +8,7 @@ Extensão para Firefox que reconhece textos em imagens, traduz as falas e escrev
 - Seleção de várias páginas com fila de tradução e acompanhamento de erros.
 - Leitor do Quadro em outra guia para lotes com duas ou mais páginas traduzidas, com ajuste de largura e progresso salvo.
 - OCR no computador, reconhecimento de texto japonês e ajuste do tamanho da fonte à região detectada.
+- Perfil Mangá detalhado para análise por recortes e texto vertical; reconstrução local experimental do fundo nas regiões de texto.
 - Tradução grátis com MyMemory ou por IA usando NVIDIA NIM, OpenRouter, Groq, Gemini e APIs compatíveis.
 - Cache local e opção de alternar entre a imagem original e a tradução.
 
