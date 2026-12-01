@@ -1,0 +1,128 @@
+{
+  "manifest_version": 3,
+  "name": "Quadro — HQs em PT-BR",
+  "version": "1.3.1",
+  "description": "Traduza mangás, HQs e tirinhas direto na imagem. Galeria da página, OCR local e modo IA.",
+  "default_locale": "pt_BR",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "quadro-ptbr@local.extension",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "websiteContent"
+        ],
+        "optional": []
+      }
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "clipboardWrite",
+    "webRequest",
+    "webRequestBlocking",
+    "menus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "options_ui": {
+    "page": "options.html"
+  },
+  "background": {
+    "scripts": [
+      "quadro-core.js",
+      "quadro-providers.js",
+      "quadro-migrations.js",
+      "background.js",
+      "quadro-reader-store.js",
+      "quadro-reader-background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "quadro-core.js",
+        "getImage.js",
+        "html-to-image.js",
+        "quadro-gallery.js"
+      ],
+      "css": [
+        "cursor.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon.svg",
+    "default_title": "Quadro · Traduzir imagens"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+F",
+        "mac": "MacCtrl+Shift+V"
+      },
+      "description": "__MSG_ext_command_desc__"
+    },
+    "screen-capture-ocr": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L",
+        "mac": "MacCtrl+Shift+L"
+      },
+      "description": "__MSG_screen_capture_ocr_cmd_desc__"
+    }
+  },
+  "icons": {
+    "16": "icon.svg",
+    "48": "icon.svg",
+    "128": "icon.svg"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';",
+    "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval';"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "_locales/*",
+        "pinyin.js",
+        "pinyin-bridge.js",
+        "furigana-bridge.js",
+        "kuromoji/kuroshiro.min.js",
+        "kuromoji/kuroshiro-analyzer-kuromoji.min.js",
+        "kuromoji/dict/*",
+        "paddleocr/sandbox.html",
+        "paddleocr/sandbox.js",
+        "paddleocr/opencv.js.gz",
+        "paddleocr/ort.min.js",
+        "paddleocr/esearch-ocr/dist/esearch-ocr.umd.js",
+        "paddleocr/page-ocr.js",
+        "paddleocr/tiny/ppocrv6_tiny_dict.txt",
+        "paddleocr/rec.onnx",
+        "paddleocr/ppocrv6_dict.txt",
+        "paddleocr/ort-wasm-simd-threaded.jsep.js",
+        "paddleocr/ort-wasm-simd-threaded.jsep.wasm",
+        "paddleocr/PP-OCRv6_det_small.onnx",
+        "paddleocr/model.onnx",
+        "paddleocr/yolov8-mangaocr.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "sandbox": {
+    "pages": [
+      "paddleocr/sandbox.html"
+    ]
+  }
+}

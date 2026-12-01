@@ -1,0 +1,7 @@
+node_modules/
+referencia/
+dist/
+artifacts/
+firefox-smoke-result.json
+lint-result.json
+web-ext-artifacts/

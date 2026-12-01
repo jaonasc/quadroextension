@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leitor · Quadro</title>
+  <link rel="stylesheet" href="reader.css">
+  <script src="reader.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#pages">Ir para as páginas</a>
+  <header class="reader-header">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">q</span><span>quadro<span class="brand-dot">.</span></span><span class="brand-label">LEITOR</span></div>
+    <div class="reading-info"><h1 id="reader-title">Sua próxima leitura</h1><p id="reader-source">Tradução salva neste navegador</p></div>
+    <button id="delete-reading" class="quiet-button" disabled>Excluir leitura</button>
+  </header>
+  <nav class="reader-toolbar" aria-label="Controles de leitura">
+    <div class="page-navigation">
+      <button id="previous-page" aria-label="Página anterior" title="Página anterior (←)" disabled>←</button>
+      <label class="page-count" for="page-number">Página <input id="page-number" type="number" min="1" value="1" aria-label="Ir para a página" disabled><span id="page-total">/ —</span></label>
+      <button id="next-page" aria-label="Próxima página" title="Próxima página (→)" disabled>→</button>
+    </div>
+    <label class="mode-control" for="reading-mode"><span>Leitura</span><select id="reading-mode" disabled><option value="continuous">Contínua</option><option value="single">Por página</option></select></label>
+    <label class="width-control" for="reading-width"><span>Largura</span><input id="reading-width" type="range" min="480" max="1400" step="20" value="1000" disabled><output id="width-value" for="reading-width">1000 px</output></label>
+    <button id="fullscreen" class="quiet-button" title="Alternar tela cheia">Tela cheia</button>
+  </nav>
+  <div class="reading-progress" aria-hidden="true"><div id="progress-fill"></div></div>
+  <main>
+    <div class="reader-message"><p id="reader-status" role="status" aria-live="polite">Preparando sua leitura…</p><p id="reader-hint">Suas páginas traduzidas, juntas em um só lugar.</p></div>
+    <div id="pages" tabindex="-1" aria-label="Páginas traduzidas"></div>
+    <p id="end-note" hidden>Você chegou ao fim. Boa leitura, no seu ritmo.</p>
+  </main>
+  <footer><span>quadro · espaço para ler</span><span>← → para navegar <span aria-hidden="true">·</span> progresso salvo automaticamente</span></footer>
+</body>
+</html>
