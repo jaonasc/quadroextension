@@ -5,3 +5,28 @@ artifacts/
 firefox-smoke-result.json
 lint-result.json
 web-ext-artifacts/
+desktop/engine/
+
+# Credenciais, perfis e arquivos temporários
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.tmp
+*.bak
+desktop/profile/
+desktop/user-data/
+desktop/imports/
+desktop/results/
+desktop/models/
+desktop/settings.json
+desktop/catalog.json
+
+# Diagnósticos privados e notas da sessão
+desktop/tests/fixtures/outlined-balloon.json
+desktop/tests/fixtures/outlined-balloon.rgba
+desktop/VERIFICACAO.md
+docs/superpowers/

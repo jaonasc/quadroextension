@@ -1,45 +1,107 @@
-# Quadro — traduza HQs e mangás para PT-BR
+# Quadro — HQs e mangás em português brasileiro
 
-Extensão para Firefox que reconhece textos em imagens, traduz as falas e escreve a tradução diretamente na página. Feita para ler mangás, HQs, tirinhas e webtoons com menos interrupções.
+Traduza o texto das imagens e leia as páginas em PT-BR. O projeto oferece duas formas independentes de uso: um aplicativo para imagens baixadas e uma extensão para ler diretamente nos sites.
 
-## O que ela faz
+| | Quadro Desktop | Extensão Firefox |
+| --- | --- | --- |
+| Versão | 1.1.1 | 1.4.0 |
+| Uso | Arrastar ou selecionar arquivos | Botão direito, atalho e galeria do site |
+| Leitor | Integrado, com biblioteca persistente | Outra guia para lotes traduzidos |
+| Plataforma | Windows 10/11, 64 bits | Firefox 142 ou superior |
+| Código | [desktop/](desktop/) | [extensao/](extensao/) |
 
-- Tradução pelo botão direito da imagem ou pela galeria da extensão.
-- Seleção de várias páginas com fila de tradução e acompanhamento de erros.
-- Leitor do Quadro em outra guia para lotes com duas ou mais páginas traduzidas, com ajuste de largura e progresso salvo.
-- OCR no computador, reconhecimento de texto japonês e ajuste do tamanho da fonte à região detectada.
-- Perfil Mangá detalhado para análise por recortes e texto vertical; reconstrução local experimental do fundo nas regiões de texto.
-- Tradução grátis com MyMemory ou por IA usando NVIDIA NIM, OpenRouter, Groq, Gemini e APIs compatíveis.
-- Cache local e opção de alternar entre a imagem original e a tradução.
+## Baixar o aplicativo
 
-## Instalação no Firefox
+[**Quadro Desktop para Windows — versão 1.1.1**](https://github.com/jaonasc/quadroextension/releases/tag/v1.1.1)
 
-1. Baixe o repositório pelo botão **Code → Download ZIP** e extraia os arquivos.
-2. No Firefox 142 ou superior, abra `about:debugging#/runtime/this-firefox`.
+Baixe `Quadro-Desktop-1.1.1.exe` na seção **Assets** da release. O executável é portátil: não precisa de Firefox nem de Node.js instalado para usar. O botão **Code → Download ZIP** baixa o código-fonte, que precisa ser compilado para gerar o EXE.
+
+## Usar o desktop
+
+1. Abra o EXE e arraste imagens para a janela ou clique em **Adicionar imagens**.
+2. Escolha o idioma original em **Configurações**. O destino é PT-BR.
+3. Selecione as páginas e clique em **Traduzir selecionadas**.
+4. Leia por página ou em modo contínuo, com zoom e comparação com o original.
+5. Exporte as traduções ou remova páginas pelo **×** e por **Remover selecionadas do Quadro**.
+
+Aceita PNG, JPEG, WebP, GIF e BMP. Imagens animadas são processadas como um quadro estático. Os nomes são ordenados numericamente: a página 2 vem antes da 10. A biblioteca permanece disponível entre sessões. A exclusão remove as cópias do Quadro e preserva os arquivos de origem e os arquivos já exportados.
+
+### Limpeza dos balões
+
+A limpeza remove as letras antes de desenhar a tradução, com tratamento para texto pequeno e contornado e proteção do contorno do balão. Há opções de reconstrução local, cor do fundo e branco. Fundos complexos ainda podem deixar marcas.
+
+**Refazer limpeza** reutiliza o original e as falas salvas, por página ou seleção. Funciona sem repetir OCR, sem chamar o tradutor e sem consumir créditos de tradução. Para mudar as falas, use **Traduzir selecionadas** novamente.
+
+[Guia completo do aplicativo](desktop/README.md)
+
+## Tradução e qualidade
+
+O OCR e a composição rodam no computador. A tradução usa serviços online:
+
+- **Desktop grátis:** Google como padrão, com MyMemory como alternativa e aviso quando ela for usada. O modo Google é um serviço web experimental sem chave, sujeito a mudanças e limites; não é uma integração contratada com a API oficial Google Cloud.
+- **Extensão grátis:** MyMemory.
+- **IA com chave:** NVIDIA NIM, OpenRouter, Groq, Gemini e APIs compatíveis com chat OpenAI. Disponibilidade, limites e custos dependem do provedor e da conta.
+
+No desktop, a IA recebe os balões da cena e pode usar as duas últimas páginas concluídas do lote como referência. **Revisar tradução**, ativo por padrão, faz uma chamada adicional para comparar o rascunho com o original. Isso pode aumentar o tempo e o custo; a opção pode ser desativada.
+
+O tratamento do OCR normaliza quebras de linha e preserva palavras e pontuação. Respostas incompletas são rejeitadas. A qualidade depende da resolução, do reconhecimento e do tradutor: não há garantia de precisão em todas as falas. A fonte original é estimada, não identificada exatamente.
+
+## Instalar a extensão no Firefox
+
+1. Baixe e extraia o código do repositório.
+2. Abra `about:debugging#/runtime/this-firefox` no Firefox.
 3. Clique em **Carregar extensão temporária** e escolha `extensao/manifest.json`.
-4. Recarregue a página que deseja traduzir e escolha o idioma original nas configurações do Quadro.
+4. Recarregue o site e configure o idioma original.
 
-A instalação temporária é removida quando o Firefox reinicia. Esta versão não está assinada pela Mozilla.
+Use **Traduzir imagem para PT-BR · Quadro** no botão direito ou abra a galeria pelo ícone da extensão. Há também um atalho editável. Lotes concluídos podem ser lidos em outra guia.
 
-## Como usar
+A instalação temporária é removida quando o Firefox reinicia. Esta versão não está assinada pela Mozilla. O aplicativo Windows funciona separadamente.
 
-Clique com o botão direito em uma imagem e escolha **Traduzir imagem para PT-BR · Quadro**. Para várias páginas, abra o ícone da extensão, selecione as imagens e clique em **Traduzir selecionadas**. Quando todas terminarem, use **Ler N páginas em outra guia**. Caso alguma falhe, tente novamente a página indicada.
+## Privacidade
 
-Nas configurações, escolha MyMemory para o modo grátis ou IA para configurar um provedor e sua chave. OpenRouter oferece o modelo `openrouter/free`; disponibilidade, limites e custos dependem da conta e do provedor. As chaves ficam no armazenamento local do perfil do Firefox.
-
-O OCR é local; a tradução envia o texto reconhecido ao serviço escolhido. O leitor salva as páginas traduzidas no perfil do navegador para que continuem disponíveis após fechar a página original. O resultado depende da qualidade da imagem, do OCR e do serviço de tradução; a fonte original é estimada e não identificada exatamente.
+- O repositório não inclui perfis pessoais, chaves reais, imagens importadas, traduções de usuários, capturas nem logs de execução.
+- O desktop guarda dados em `%APPDATA%\Quadro Desktop`, separado do Firefox. Chaves de API ficam no arquivo local de configurações; não compartilhe esse arquivo.
+- A tradução envia o texto reconhecido ao serviço selecionado e, na IA, o contexto limitado das páginas anteriores do lote. A alternativa MyMemory pode receber o texto quando acionada.
+- Não há tradução neural totalmente offline embutida. **Refazer limpeza** é local.
+- Os testes públicos usam dados sintéticos, credenciais fictícias e servidores locais de teste. Evidências e imagens pessoais de diagnóstico ficam fora do Git.
 
 ## Desenvolvimento
 
-```sh
+Com Git, Node.js e npm instalados:
+
+```powershell
+git clone https://github.com/jaonasc/quadroextension.git
+cd quadroextension
 npm ci
+npm --prefix desktop ci
+npm --prefix desktop run prepare:engine
+npm --prefix desktop start
+```
+
+Executar os testes da extensão e do aplicativo:
+
+```powershell
 npm test
+npm --prefix desktop test
+```
+
+Gerar o EXE no Windows:
+
+```powershell
+npm --prefix desktop run build
+```
+
+A saída fica em `desktop/dist/`. O build copia o motor da extensão para `desktop/engine/`, gerado localmente e não versionado. Dependências, perfis, diagnósticos e pacotes gerados ficam fora do Git.
+
+Para empacotar a extensão:
+
+```powershell
 npm run lint:extension
 npx web-ext build --source-dir extensao --artifacts-dir dist --overwrite-dest
 ```
 
-A pasta `extensao/` contém a extensão. O guia completo está em [LEIA-ME.md](LEIA-ME.md) e as verificações em [VERIFICACAO.md](VERIFICACAO.md).
-
 ## Créditos e licença
 
-Adaptado de [ImageTrans Firefox Extension](https://github.com/xulihang/ImageTrans_firefox_extension), de xulihang e colaboradores. Informações sobre a origem do código, modelos e dependências estão em [THIRD_PARTY_NOTICES.md](extensao/THIRD_PARTY_NOTICES.md). Consulte esses avisos antes de redistribuir: o snapshot original Firefox não possui arquivo de licença próprio na raiz.
+Baseado no [ImageTrans Firefox Extension](https://github.com/xulihang/ImageTrans_firefox_extension), de xulihang e colaboradores, com componentes como PaddleOCR, ONNX Runtime e OpenCV.
+
+Consulte os [avisos de terceiros](extensao/THIRD_PARTY_NOTICES.md). O snapshot original da extensão Firefox não inclui uma licença própria na raiz; este repositório não atribui uma nova licença às dependências ou ao código de terceiros.

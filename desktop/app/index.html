@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' https: http: data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'">
+  <title>Quadro · Leitor e tradutor</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <header class="brand"><span class="brand-mark">Q</span><div>quadro<span class="brand-caption">SEU MANGÁ, EM PORTUGUÊS.</span></div><span class="desktop-tag">DESKTOP</span></header>
+      <button id="importButton" class="button primary import-button">＋ Adicionar imagens</button>
+      <div class="queue-heading"><h1>Sua leitura <span id="pageCount">0</span></h1><button id="selectAll" class="text-button">Selecionar tudo</button></div>
+      <button id="removeSelected" class="text-button remove-selected" title="Remove do Quadro as cópias importadas e traduções. Seus arquivos originais são preservados." disabled>Remover selecionadas do Quadro</button>
+      <div id="queue" class="queue" aria-label="Imagens importadas"></div>
+      <div class="sidebar-footer"><span id="selectionCount">Nenhuma selecionada</span><button id="settingsButton" class="text-button">⚙ Configurações</button></div>
+    </aside>
+    <main class="main">
+      <header class="toolbar"><div class="toolbar-title"><span class="eyebrow">BIBLIOTECA LOCAL</span><strong id="currentName">Seu próximo capítulo começa aqui</strong></div><div class="toolbar-actions"><button id="exportButton" class="button" disabled>Exportar traduzidas</button><button id="recleanButton" class="button" title="Refazer a limpeza das páginas traduzidas selecionadas, usando a tradução salva" disabled>Refazer limpeza</button><button id="translateButton" class="button primary" disabled>Traduzir selecionadas</button><button id="stopButton" class="button danger" hidden>Parar após esta</button></div></header>
+      <section class="reader-tools" aria-label="Controles do leitor"><div class="segmented"><button id="pageMode" aria-pressed="true">Página</button><button id="continuousMode" aria-pressed="false">Contínuo</button></div><div class="segmented"><button id="translatedMode" aria-pressed="true">Traduzida</button><button id="originalMode" aria-pressed="false">Original</button></div><div class="zoom-tools"><button id="zoomOut" class="icon-button" aria-label="Diminuir zoom">−</button><span id="zoomLabel">Largura</span><button id="zoomIn" class="icon-button" aria-label="Aumentar zoom">＋</button><button id="fitWidth" class="text-button">Ajustar largura</button></div></section>
+      <section id="reader" class="reader" aria-label="Leitor de imagens" tabindex="0"><div id="emptyState" class="empty-state"><div class="empty-illustration"><span>文</span><span>Olá!</span></div><span class="eyebrow">DO ORIGINAL À SUA LEITURA</span><h2>Histórias sem barreiras.</h2><p>Arraste suas imagens para cá ou adicione um capítulo.<br>Traduza em lote e leia tudo no mesmo lugar.</p><button id="emptyImportButton" class="button primary">Escolher imagens</button><small>PNG · JPG · WEBP · GIF · BMP</small></div><div id="readerPages" class="reader-pages"></div></section>
+      <footer class="statusbar"><div class="status-copy"><span id="statusDot" class="status-dot"></span><span id="status" role="status" aria-live="polite">Pronto para importar imagens</span></div><div class="navigation"><button id="previousPage" class="icon-button" aria-label="Página anterior" disabled>←</button><span id="pagePosition">0 / 0</span><button id="nextPage" class="icon-button" aria-label="Próxima página" disabled>→</button></div></footer>
+    </main>
+  </div>
+  <div id="dropOverlay" class="drop-overlay" hidden><div>Solte suas imagens aqui<span>Elas serão organizadas pela ordem dos nomes.</span></div></div>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle"><form id="settingsForm"><div class="dialog-heading"><div><span class="eyebrow">DO SEU JEITO</span><h2 id="settingsTitle">Configurações de tradução</h2></div><button id="closeSettings" type="button" class="icon-button" aria-label="Fechar configurações">✕</button></div><p class="muted">Destino: português brasileiro. Chaves ficam salvas apenas neste computador.</p>
+    <div class="form-grid"><label>Idioma original<select name="sourceLang"><option value="ja">Japonês</option><option value="en">Inglês</option><option value="zh">Chinês</option><option value="ko">Coreano</option></select></label><label>Tradução<select name="translationMode"><option value="free">Gratuita</option><option value="ai">Inteligência artificial</option></select></label></div>
+    <div id="freeSettings"><label>Provedor gratuito<select name="freeTranslationProvider"><option value="google">Google grátis</option><option value="mymemory">MyMemory grátis</option></select></label><p class="field-help">Google em modo web experimental: a disponibilidade pode variar; não é uma API oficial garantida. Se estiver indisponível, o MyMemory pode ser usado como alternativa automática. Você também pode selecionar MyMemory diretamente.</p></div>
+    <div id="aiSettings"><label>Provedor<select name="provider"><option value="nvidia">NVIDIA NIM</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option><option value="custom">API compatível com OpenAI</option></select></label><p id="providerHelp" class="field-help"></p><label>URL da API<input name="openaiURL" type="url" required spellcheck="false"></label><label>Chave da API<input name="openaiKey" type="password" autocomplete="off" spellcheck="false"></label><div class="model-row"><label>Modelo<input name="openaiModel" list="modelList" spellcheck="false"><datalist id="modelList"></datalist></label><button id="refreshModels" type="button" class="button">Atualizar modelos</button></div><p id="modelsStatus" class="field-help" role="status"></p><label class="checkbox-label"><input name="aiReview" type="checkbox" aria-describedby="aiReviewHelp"> Revisar tradução</label><p id="aiReviewHelp" class="field-help">Uma chamada adicional por página; pode aumentar tempo e custo conforme o provedor. Desmarque para traduzir mais rápido, com uma chamada por página.</p><details><summary>Instrução de tradução</summary><label class="sr-only" for="promptInput">Prompt de tradução</label><textarea id="promptInput" name="openaiPrompt" rows="7" spellcheck="false"></textarea><p class="field-help">Use {sourceLang} e {texts} para inserir o idioma e os balões.</p></details></div>
+    <div class="form-grid"><label>Reconstrução do fundo<select name="textRepairMode"><option value="inpaint">Reconstruir imagem</option><option value="background">Cor do fundo</option><option value="white">Branco</option><option value="none">Sem apagar o original</option></select></label><label class="checkbox-label"><input name="mangaOCR" type="checkbox"> Manga OCR para japonês</label></div><p class="field-help">Os modelos de OCR são baixados no primeiro uso. A tradução gratuita e as APIs de IA precisam de internet.</p><p id="settingsError" class="error-text" role="alert"></p><div class="dialog-footer"><button id="cancelSettings" type="button" class="button">Cancelar</button><button type="submit" class="button primary">Salvar configurações</button></div>
+  </form></dialog>
+  <script src="boot.js"></script>
+  <script src="../engine/quadro-core.js"></script>
+  <script src="../engine/quadro-providers.js"></script>
+  <script src="../engine/quadro-inpaint.js"></script>
+  <script src="../engine/getImage.js"></script>
+  <script src="text-cleanup.js"></script>
+  <script src="free-translation.js"></script>
+  <script src="translation-quality.js"></script>
+  <script src="engine-adapter.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

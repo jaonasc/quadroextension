@@ -1,0 +1,101 @@
+/* End-to-end check against the real Electron window, OCR models and network. */
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { _electron } = require('../../node_modules/playwright');
+const root = path.resolve(__dirname,'..');
+const output = path.join(root,'artifacts');
+fs.mkdirSync(output,{recursive:true});
+(async()=>{
+  const smokeArgs=['--smoke','--smoke-profile=run-'+Date.now()];
+  const args = process.env.QUADRO_EXE ? smokeArgs : [root,...smokeArgs];
+  const app = await _electron.launch({executablePath:process.env.QUADRO_EXE || require('../node_modules/electron'),args,timeout:60000});
+  try {
+    const page = await app.firstWindow({timeout:60000});
+    // Windows only paints a normal BrowserWindow after its first show.
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());
+    const errors=[];
+    page.on('pageerror',error=>{errors.push(error.message);console.log('PAGE ERROR',error.message);});
+    page.on('console',message=>{if(message.type()==='error')console.log('CONSOLE',message.text().slice(0,300));});
+    await page.waitForFunction(()=>typeof QuadroEngine==='object' && !!document.querySelector('#importButton'));
+    const cleanup=await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=160;c.height=80;
+      const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,160,80);
+      ctx.fillStyle='#171717';ctx.fillRect(40,28,45,18);
+      ctx.fillStyle='#ededed';ctx.fillRect(85,28,2,18);
+      const previous=textRepairMode;textRepairMode='inpaint';
+      repairLocalTextPixels(ctx,[{target:'Olá',geometry:{X:38,Y:26,width:52,height:23},sourceOCR:{lines:[{geometry:{X:38,Y:26,width:52,height:23}}]}}]);
+      textRepairMode=previous;
+      const pixels=ctx.getImageData(40,28,47,18).data;
+      return {installed:typeof QuadroCleanup==='object',clear:Array.from(pixels).every(value=>value===255)};
+    });
+    assert.deepEqual(cleanup,{installed:true,clear:true},'desktop must install reinforced cleanup before rendering');
+    await page.screenshot({path:path.join(output,'inicio.png')});
+    const fixture=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1200;
+      const c=canvas.getContext('2d');c.fillStyle='#f0eee8';c.fillRect(0,0,900,1200);
+      c.strokeStyle='#17171e';c.lineWidth=6;c.strokeRect(35,35,830,1130);
+      c.fillStyle='white';c.beginPath();c.ellipse(450,280,330,130,0,0,Math.PI*2);c.fill();c.stroke();
+      c.fillStyle='#111';c.font='bold 32px Arial';c.textAlign='center';c.fillText('HELLO! HOW ARE YOU?',450,275);
+      c.fillText('I AM HAPPY TODAY.',450,320);
+      c.fillStyle='white';c.beginPath();c.ellipse(450,820,290,110,0,0,Math.PI*2);c.fill();c.stroke();
+      c.fillStyle='#111';c.font='bold 30px Arial';c.fillText('LET US GO HOME!',450,830);
+      return canvas.toDataURL('image/png');
+    });
+    const files=['pagina-10.png','pagina-2.png'].map(name=>path.join(output,name));
+    files.forEach(file=>fs.writeFileSync(file,Buffer.from(fixture.split(',')[1],'base64')));
+    const blank=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=300;canvas.height=400;
+      const c=canvas.getContext('2d');c.fillStyle='#dde0e2';c.fillRect(0,0,300,400);
+      return canvas.toDataURL('image/jpeg');
+    });
+    files.push(path.join(output,'pagina-20-sem-texto.jpg'));
+    fs.writeFileSync(files[2],Buffer.from(blank.split(',')[1],'base64'));
+    await app.evaluate(({dialog},filePaths)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths});},files);
+    await page.locator('#importButton').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.page-card').length===3);
+    assert.equal(await page.locator('.page-name').first().textContent(),'pagina-2.png');
+    await page.locator('#settingsButton').click();
+    await page.locator('[name=sourceLang]').selectOption('en');
+    await page.locator('[name=translationMode]').selectOption('free');
+    await page.locator('#settingsForm button[type=submit]').click();
+    await page.locator('#translateButton').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Lote concluído'),{},{timeout:240000});
+    const statuses=await page.locator('.page-state').allTextContents();
+    if(process.env.QUADRO_REQUIRE_GOOGLE==='1')assert.ok(statuses.every(text=>!text.includes('aviso')),'This live run must exercise Google without the MyMemory fallback');
+    console.log('TRANSLATION',await page.locator('#status').textContent(),statuses);
+    assert.equal(await page.locator('.page-state.done').count(),3,JSON.stringify(statuses));
+    assert.ok(statuses.slice(0,2).every(text=>text.includes('Tradução pronta')),'OCR must detect real text');
+    assert.ok(statuses[2].includes('Sem texto detectado'),'JPEG without text must finish normally');
+    await page.locator('#continuousMode').click();
+    assert.equal(await page.locator('.reader-page').count(),3);
+    await page.locator('#originalMode').click();
+    assert.equal(await page.locator('#originalMode').getAttribute('aria-pressed'),'true');
+    await page.locator('#translatedMode').click();
+    // Continuous mode intentionally lazy-loads offscreen pages.
+    await page.locator('.reader-page img').evaluateAll(images=>images.forEach(img=>{img.loading='eager';}));
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.reader-page img')).every(img=>img.complete&&img.naturalWidth>0));
+    await page.screenshot({path:path.join(output,'leitor.png')});
+    const translated=await page.locator('.reader-page img').first().getAttribute('src');
+    fs.writeFileSync(path.join(output,translated.startsWith('data:image/webp')?'traduzida.webp':'traduzida.png'),Buffer.from(translated.split(',')[1],'base64'));
+    await app.evaluate(({dialog},folder)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[folder]});},output);
+    await page.locator('#exportButton').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Exportação concluída'));
+    assert.ok(fs.readdirSync(output).some(name=>/^pagina-2-traduzido(?:-\d+)?\.(png|webp)$/.test(name)));
+    assert.equal(errors.length,0,errors.join('\n'));
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelectorAll('.page-state.done').length===3);
+    await page.locator('[data-remove-id]').first().click();
+    await page.waitForFunction(()=>document.querySelectorAll('.page-card').length===2);
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelectorAll('.page-card').length===2);
+    await page.locator('#removeSelected').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.page-card').length===0);
+    assert.ok(files.every(file=>fs.existsSync(file)),'removal must preserve downloaded originals');
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector('#emptyState')?.hidden===false);
+    assert.equal(await page.locator('.page-card').count(),0);
+    fs.writeFileSync(path.join(output,'smoke-result.json'),JSON.stringify({passed:true,statuses,errors,cleanup,removal:true,originalsPreserved:true,executable:process.env.QUADRO_EXE||'development',at:new Date().toISOString()},null,2));
+    console.log('PASS real OCR + translation + reinforced cleanup + reader + export + persistence + per-page/bulk removal preserving originals');
+  } finally {await app.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

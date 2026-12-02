@@ -1,0 +1,11 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const root = path.resolve(__dirname, '..');
+const source = path.resolve(root, '../extensao');
+const target = path.join(root, 'engine');
+fs.mkdirSync(target, {recursive:true});
+fs.cpSync(source, target, {recursive:true});
+const cv = path.join(target, 'paddleocr/opencv.js');
+fs.writeFileSync(cv, zlib.gunzipSync(fs.readFileSync(cv + '.gz')));
+console.log('Motor da extensão copiado para desktop/engine; extensão original preservada.');
