@@ -4,7 +4,7 @@ Traduza o texto das imagens e leia as páginas em PT-BR. O projeto oferece duas 
 
 | | Quadro Desktop | Extensão Firefox |
 | --- | --- | --- |
-| Versão | 1.1.1 | 1.4.0 |
+| Versão | 1.2.0 | 1.4.0 |
 | Uso | Arrastar ou selecionar arquivos | Botão direito, atalho e galeria do site |
 | Leitor | Integrado, com biblioteca persistente | Outra guia para lotes traduzidos |
 | Plataforma | Windows 10/11, 64 bits | Firefox 142 ou superior |
@@ -12,19 +12,19 @@ Traduza o texto das imagens e leia as páginas em PT-BR. O projeto oferece duas 
 
 ## Baixar o aplicativo
 
-[**Quadro Desktop para Windows — versão 1.1.1**](https://github.com/jaonasc/quadroextension/releases/tag/v1.1.1)
+[**Quadro Desktop para Windows — versão 1.2.0**](https://github.com/jaonasc/quadroextension/releases/tag/v1.2.0)
 
-Baixe `Quadro-Desktop-1.1.1.exe` na seção **Assets** da release. O executável é portátil: não precisa de Firefox nem de Node.js instalado para usar. O botão **Code → Download ZIP** baixa o código-fonte, que precisa ser compilado para gerar o EXE.
+Baixe `Quadro-Desktop-1.2.0.exe` na seção **Assets** da release. O executável é portátil: não precisa de Firefox nem de Node.js instalado para usar. O botão **Code → Download ZIP** baixa o código-fonte, que precisa ser compilado para gerar o EXE.
 
 ## Usar o desktop
 
-1. Abra o EXE e arraste imagens para a janela ou clique em **Adicionar imagens**.
+1. Abra o EXE e arraste imagens ou capítulos ZIP/CBZ para a janela, ou clique em **Adicionar imagens ou capítulo**.
 2. Escolha o idioma original em **Configurações**. O destino é PT-BR.
 3. Selecione as páginas e clique em **Traduzir selecionadas**.
 4. Leia por página ou em modo contínuo, com zoom e comparação com o original.
 5. Exporte as traduções ou remova páginas pelo **×** e por **Remover selecionadas do Quadro**.
 
-Aceita PNG, JPEG, WebP, GIF e BMP. Imagens animadas são processadas como um quadro estático. Os nomes são ordenados numericamente: a página 2 vem antes da 10. A biblioteca permanece disponível entre sessões. A exclusão remove as cópias do Quadro e preserva os arquivos de origem e os arquivos já exportados.
+Aceita PNG, JPEG, WebP, GIF e BMP, além de capítulos ZIP e CBZ sem senha. Imagens animadas são processadas como um quadro estático. Os nomes são ordenados numericamente: a página 2 vem antes da 10. A biblioteca permanece disponível entre sessões. A exclusão remove as cópias do Quadro e preserva os arquivos de origem e os arquivos já exportados.
 
 ### Limpeza dos balões
 
@@ -33,6 +33,14 @@ A limpeza remove as letras antes de desenhar a tradução, com tratamento para t
 **Refazer limpeza** reutiliza o original e as falas salvas, por página ou seleção. Funciona sem repetir OCR, sem chamar o tradutor e sem consumir créditos de tradução. Para mudar as falas, use **Traduzir selecionadas** novamente.
 
 [Guia completo do aplicativo](desktop/README.md)
+
+### Importar capítulos ZIP/CBZ
+
+Arraste um ZIP/CBZ ou escolha o arquivo em **Adicionar imagens ou capítulo**. As imagens são importadas localmente, inclusive quando estão em subpastas, sem exigir extração manual. Arquivos auxiliares são ignorados. As páginas recebem o nome do capítulo e mantêm a ordem natural dos caminhos internos: 1, 2, 10.
+
+As cópias ficam salvas na biblioteca e os arquivos de origem são preservados. Páginas inválidas são informadas sem ocultar as páginas válidas importadas. O leitor carrega imagens conforme aparecem na tela e mantém um cache limitado para capítulos grandes.
+
+Use arquivos sem senha, com compressão Deflate ou sem compressão. Limites por capítulo: até 500 imagens, 1 GiB no arquivo e 1 GiB de dados descompactados, com até 128 MiB por imagem.
 
 ## Tradução e qualidade
 

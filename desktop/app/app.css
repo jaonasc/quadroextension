@@ -3,3 +3,5 @@
 .remove-selected{text-align:left;margin:-3px 0 10px;font-size:10px;color:#ffb5af}.remove-page{flex-shrink:0;color:#b9a3a5;padding:4px}.remove-page:hover:enabled{color:#ffb5af;background:#ffb5af15}
 .reclean-page{font-size:10px;padding:3px 0;margin-top:3px;color:var(--purple)}.toolbar-actions{flex-wrap:wrap}.toolbar-actions .button{padding:9px 11px}@media(max-width:1000px){.toolbar-actions{gap:6px}.toolbar-actions .button{font-size:10px;padding:8px}}
 .page-state.warning,.reader-page figcaption.page-warning{color:#f5d48a}
+.import-button{white-space:normal;line-height:1.45}.drop-overlay div{padding:24px}.drop-overlay span{line-height:1.6}
+.reader-page img:not([src]){min-height:70vh;background:#191920}.reader-page:has(img:not([src])){min-height:70vh}

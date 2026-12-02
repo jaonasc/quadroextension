@@ -6,7 +6,7 @@ const path = require('node:path');
 const { JSDOM } = require('../../node_modules/jsdom');
 const app = path.resolve(__dirname, '../app');
 const flush = () => new Promise(resolve => setImmediate(resolve));
-async function setup(overrides = {}, engine = {}) {
+async function setup(overrides = {}, engine = {}, prepare = () => {}) {
   const dom = new JSDOM(fs.readFileSync(path.join(app, 'index.html'), 'utf8'), { runScripts: 'outside-only', url: 'https://quadro.local/' });
   const w = dom.window;
   w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -14,12 +14,204 @@ async function setup(overrides = {}, engine = {}) {
   w.QuadroCore = { prompt: 'Traduza {texts}', apiError: () => 'Erro API' };
   w.QuadroTranslation = { prompt: 'Traduza com contexto {texts}' };
   w.QuadroProviders = { infer: () => 'custom', presets: {}, migrateRetired: () => ({}), models: () => [] };
-  w.quadroDesktop = { loadSettings: async () => ({}), listPages: async () => [], chooseImages: async () => [], readImage: async id => ({ dataURL: `data:image/png;base64,${id}`, name: id }), readTranslated: async id => `data:image/png;base64,translated-${id}`, saveSettings: async () => {}, savePage: async () => {}, exportPages: async () => ({}), ...overrides };
+  const persistedImages = new Map();
+  w.quadroDesktop = { loadSettings: async () => ({}), listPages: async () => [], chooseImages: async () => [], readImage: async id => ({ dataURL: `data:image/png;base64,${id}`, name: id }), readTranslated: async id => persistedImages.get(id) || `data:image/png;base64,translated-${id}`, saveSettings: async () => {}, exportPages: async () => ({}), ...overrides,
+    savePage: async page => { await overrides.savePage?.(page); persistedImages.set(page.id, page.dataURL); }
+  };
   w.QuadroEngine = { ready: async () => {}, translate: async dataURL => ({ dataURL: `${dataURL}-translated`, boxes: [] }), ...engine };
+  prepare(w);
   w.eval(fs.readFileSync(path.join(app, 'app.js'), 'utf8'));
   await flush(); await flush();
   return { dom, w, $: id => w.document.getElementById(id), click: id => w.document.getElementById(id).click() };
 }
+
+function fakeVisibility(w) {
+  w.imageObservers = [];
+  w.IntersectionObserver = class {
+    constructor(callback, options) { this.callback = callback; this.root = options.root; this.targets = new Set(); w.imageObservers.push(this); }
+    observe(target) { this.targets.add(target); }
+    disconnect() { this.disconnected = true; this.targets.clear(); }
+    show(target, isIntersecting = true) { this.callback([{ target, isIntersecting }]); }
+  };
+}
+
+test('archive sort key preserves sibling path order on import and restore', async () => {
+  const pages = [{ id: 'nested', name: 'Capítulo · a › 1.png', sortKey: 'Capítulo · a/1.png' }, { id: 'sibling', name: 'Capítulo · a.png', sortKey: 'Capítulo · a.png' }];
+  for (const restoring of [true, false]) {
+    const t = await setup({ listPages: async () => restoring ? pages : [], chooseImages: async () => pages });
+    if (!restoring) { t.click('importButton'); await flush(); }
+    assert.deepEqual(Array.from(t.w.document.querySelectorAll('.page-name'), el => el.textContent), [pages[1].name, pages[0].name]);
+    t.dom.window.close();
+  }
+});
+
+test('100 pages defer native reads until visible, limit reads to two, and discard stale queued jobs', async () => {
+  const reads = [], finish = [];
+  const t = await setup({
+    listPages: async () => Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: `${i}.png` })),
+    readImage: id => { reads.push(id); return new Promise(resolve => finish.push(() => resolve({ dataURL: `data:image/png;base64,${id}` }))); }
+  }, {}, fakeVisibility);
+  t.click('continuousMode');
+  assert.equal(reads.length, 0);
+  const observer = t.w.imageObservers.findLast(o => o.root === t.$('queue'));
+  const thumbs = Array.from(observer.targets);
+  for (const target of thumbs) observer.show(target);
+  await flush();
+  assert.equal(reads.length, 2);
+  t.click('selectAll');
+  assert.equal(observer.disconnected, true);
+  finish.splice(0).forEach(resolve => resolve());
+  for (let i = 0; i < 5; i++) await flush();
+  assert.equal(reads.length, 2, 'detached queued thumbnails must never read');
+  assert.ok(thumbs.every(img => !img.hasAttribute('src')), 'detached active jobs must not attach images');
+  const readerObserver = t.w.imageObservers.findLast(o => o.root === t.$('reader'));
+  assert.equal(readerObserver.targets.size, 100);
+  t.dom.window.close();
+});
+
+test('reader releases offscreen sources and uses a bounded three-entry image cache', async () => {
+  const reads = [];
+  const t = await setup({
+    listPages: async () => Array.from({ length: 5 }, (_, i) => ({ id: String(i), name: `${i}.png` })),
+    readImage: async id => { reads.push(id); return { dataURL: `data:image/png;base64,${id}` }; }
+  }, {}, fakeVisibility);
+  t.click('continuousMode');
+  const observer = t.w.imageObservers.findLast(o => o.root === t.$('reader'));
+  const images = Array.from(observer.targets);
+  for (const img of images) {
+    observer.show(img); await flush(); await flush();
+    assert.ok(img.hasAttribute('src'));
+    observer.show(img, false);
+    assert.equal(img.hasAttribute('src'), false);
+  }
+  observer.show(images[4]); await flush();
+  assert.equal(reads.length, 5, 'recent image is reused');
+  observer.show(images[0]); await flush();
+  assert.deepEqual(reads, ['0', '1', '2', '3', '4', '0'], 'oldest image was evicted');
+  t.dom.window.close();
+});
+test('continuous reader keeps decoding inside the two-job limit',async()=>{
+  const reads=[],finish=[];
+  const t=await setup({listPages:async()=>Array.from({length:6},(_,i)=>({id:String(i),name:`${i}.png`})),readImage:async id=>{reads.push(id);return {dataURL:`data:image/png;base64,${id}`};}}, {},w=>{
+    fakeVisibility(w);
+    w.HTMLImageElement.prototype.decode=function(){return new Promise(resolve=>finish.push(resolve));};
+  });
+  t.click('continuousMode');
+  const observer=t.w.imageObservers.findLast(o=>o.root===t.$('reader'));
+  for(const img of observer.targets)observer.show(img);
+  for(let i=0;i<4;i++)await flush();
+  assert.equal(reads.length,2,'no extra full images read while two decodes are pending');
+  assert.equal(finish.length,2);
+  finish.shift()();for(let i=0;i<4;i++)await flush();
+  assert.equal(reads.length,3);
+  for(const img of observer.targets)observer.show(img,false);
+  finish.splice(0).forEach(resolve=>resolve());await flush();await flush();
+  t.dom.window.close();
+});
+
+test('decoded thumbnails use a small canvas rather than retaining full original sources', async () => {
+  const canvases = [];
+  const t = await setup({ listPages: async () => [{ id: '1', name: '1.png' }] }, {}, w => {
+    fakeVisibility(w);
+    w.Image.prototype.decode = async function () {
+      Object.defineProperty(this, 'naturalWidth', { value: 1000 });
+      Object.defineProperty(this, 'naturalHeight', { value: 2000 });
+    };
+    w.HTMLCanvasElement.prototype.getContext = function () { return { drawImage: () => { canvases.push([this.width, this.height]); } }; };
+    w.HTMLCanvasElement.prototype.toDataURL = () => 'data:image/webp;base64,small';
+  });
+  const observer = t.w.imageObservers.findLast(o => o.root === t.$('queue'));
+  const img = Array.from(observer.targets)[0];
+  observer.show(img); await flush(); await flush();
+  assert.deepEqual(canvases, [[50, 100]]);
+  assert.equal(img.src, 'data:image/webp;base64,small');
+  t.dom.window.close();
+});
+
+test('image cache respects the byte budget and never caches an oversized image', async () => {
+  const reads = [];
+  const medium = `data:image/png;base64,${'a'.repeat(6 * 1024 * 1024)}`;
+  const large = `data:image/png;base64,${'b'.repeat(17 * 1024 * 1024)}`;
+  const t = await setup({
+    listPages: async () => Array.from({ length: 4 }, (_, i) => ({ id: String(i), name: `${i}.png` })),
+    readImage: async id => { reads.push(id); return { dataURL: id === '3' ? large : medium }; }
+  }, {}, fakeVisibility);
+  t.click('continuousMode');
+  const observer = t.w.imageObservers.findLast(o => o.root === t.$('reader'));
+  const images = Array.from(observer.targets);
+  const visit = async index => { observer.show(images[index]); await flush(); await flush(); observer.show(images[index], false); };
+  await visit(0); await visit(1); await visit(2); await visit(0);
+  assert.deepEqual(reads, ['0', '1', '2', '0'], 'three medium strings exceed the 32 MiB estimate');
+  await visit(3); await visit(3);
+  assert.deepEqual(reads.slice(-2), ['3', '3'], 'an oversized source must always be refetched');
+  t.dom.window.close();
+});
+
+function dropFiles(t, files) {
+  const event = new t.w.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { files } });
+  t.w.document.dispatchEvent(event);
+}
+
+test('chapter picker explains local archives and preserves chapter numeric order and safe names', async () => {
+  const names = ['Capítulo 10 · 1.png', 'Capítulo 2 · Pasta › 10.png', 'Capítulo 2 · Pasta › 2.png', 'Capítulo 2 · <img src=x>.png'];
+  const t = await setup({ chooseImages: async () => ({ pages: names.map((name, i) => ({ id: String(i), name })), errors: [{ error: 'ZIP protegido por senha' }] }) });
+  assert.match(t.$('importButton').textContent, /Adicionar imagens ou capítulo/);
+  assert.match(t.$('emptyState').textContent, /ZIP.*CBZ/);
+  assert.match(t.$('emptyState').textContent, /localmente.*sem senha/);
+  t.click('importButton'); await flush();
+  assert.deepEqual(Array.from(t.w.document.querySelectorAll('.page-name'), n => n.textContent), [names[3], names[2], names[1], names[0]]);
+  assert.equal(t.w.document.querySelectorAll('.page-name img').length, 0);
+  assert.match(t.$('status').textContent, /4 imagem.*1 arquivo.*senha/);
+  assert.equal(t.$('translateButton').disabled, false);
+  t.dom.window.close();
+});
+
+test('chapter import displays busy state, blocks duplicate writes and keeps reader available', async () => {
+  let finish, picks = 0, drops = 0, deleted = 0, saved = 0;
+  const t = await setup({
+    listPages: async () => [{ id: 'old', name: 'Página antiga.png', translated: true }, { id: 'old2', name: 'Página seguinte.png' }],
+    chooseImages: async () => { picks++; return new Promise(resolve => { finish = resolve; }); },
+    pathForFile: file => file.path,
+    importPaths: async () => { drops++; return []; },
+    deletePages: async () => { deleted++; return { ok: true }; }, saveSettings: async () => { saved++; }
+  });
+  t.click('importButton');
+  assert.equal(t.$('status').textContent, 'Importando arquivos e capítulos…');
+  assert.equal(t.$('statusDot').classList.contains('busy'), true);
+  for (const id of ['importButton', 'emptyImportButton', 'translateButton', 'recleanButton', 'removeSelected', 'settingsButton', 'exportButton']) assert.equal(t.$(id).disabled, true, id);
+  for (const button of t.w.document.querySelectorAll('[data-remove-id], [data-reclean-id]')) assert.equal(button.disabled, true);
+  assert.equal(t.$('stopButton').hidden, true);
+  t.click('emptyImportButton'); dropFiles(t, [{ path: 'C:\\chapters\\duplicate.cbz' }]);
+  t.w.document.querySelector('[data-remove-id="old"]').click();
+  t.$('settingsForm').dispatchEvent(new t.w.Event('submit', { cancelable: true }));
+  t.click('nextPage'); await flush();
+  assert.equal(t.$('currentName').textContent, 'Página seguinte.png');
+  assert.equal(picks, 1); assert.equal(drops, 0); assert.equal(deleted, 0); assert.equal(saved, 0);
+  finish([]); await flush();
+  assert.equal(t.$('importButton').disabled, false);
+  assert.equal(t.$('statusDot').classList.contains('busy'), false);
+  assert.doesNotMatch(t.$('status').textContent, /Importando/);
+  t.dom.window.close();
+});
+
+test('drop passes local ZIP and CBZ paths only to bridge and releases import lock after errors', async () => {
+  const received = []; let attempts = 0;
+  const t = await setup({
+    pathForFile: file => file.path,
+    importPaths: async paths => { received.push(Array.from(paths)); if (++attempts === 1) throw Error('Arquivo inválido'); return [{ id: 'chapter', name: 'Capítulo 2 · 2.png' }]; }
+  });
+  const files = [{ path: 'C:\\private\\Capítulo 2.zip' }, { path: 'C:\\private\\Capítulo 3.cbz' }];
+  dropFiles(t, files); await flush();
+  assert.match(t.$('status').textContent, /Arquivo inválido/);
+  assert.equal(t.$('importButton').disabled, false);
+  dropFiles(t, files); await flush();
+  assert.deepEqual(received, [files.map(f => f.path), files.map(f => f.path)]);
+  assert.equal(t.$('pageCount').textContent, '1');
+  assert.doesNotMatch(t.w.document.body.textContent, /C:\\private/);
+  assert.equal(t.$('translateButton').disabled, false);
+  t.dom.window.close();
+});
 test('restores translated library in natural order and shows saved translation', async () => {
   const t = await setup({ listPages: async () => [{ id: '10', name: '10.jpg', translated: true }, { id: '2', name: '2.jpg', translated: true }] });
   assert.deepEqual(Array.from(t.w.document.querySelectorAll('.page-name'), n => n.textContent), ['2.jpg', '10.jpg']);

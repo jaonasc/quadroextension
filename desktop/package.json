@@ -1,6 +1,6 @@
 {
   "name": "quadro-desktop",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Quadro — tradução local de imagens",
   "author": "Quadro",
   "private": true,
@@ -18,10 +18,39 @@
   "build": {
     "appId": "com.quadro.desktop",
     "productName": "Quadro Desktop",
-    "directories": { "output": "dist" },
-    "files": ["main.cjs", "preload.cjs", "app/**/*", "engine/**/*", "build/icon.png", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "archive-import.cjs",
+      "THIRD_PARTY_NOTICES.md",
+      "app/**/*",
+      "engine/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
     "asar": true,
-    "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "build/icon.png", "signExecutable": false, "artifactName": "Quadro-Desktop-${version}.${ext}" },
-    "portable": { "requestExecutionLevel": "user" }
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signExecutable": false,
+      "artifactName": "Quadro-Desktop-${version}.${ext}"
+    },
+    "portable": {
+      "requestExecutionLevel": "user"
+    }
+  },
+  "dependencies": {
+    "crc-32": "1.2.2",
+    "yauzl": "3.4.0"
   }
 }

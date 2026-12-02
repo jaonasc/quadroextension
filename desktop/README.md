@@ -4,7 +4,7 @@ Aplicativo independente para Windows 10/11 de 64 bits. Traduza imagens baixadas 
 
 ## Abrir e usar
 
-1. Abra **Quadro-Desktop-1.1.1.exe**, na pasta `desktop/dist/`. É portátil: não precisa instalar Node.js, Firefox nem carregar extensão temporária.
+1. Abra **Quadro-Desktop-1.2.0.exe**, na pasta `desktop/dist/`. É portátil: não precisa instalar Node.js, Firefox nem carregar extensão temporária.
 2. Arraste as imagens para a janela ou clique em **Adicionar imagens**. Formatos aceitos: PNG, JPEG, WebP, GIF e BMP. Em imagens animadas, o processamento usa um quadro estático.
 3. Em **Configurações**, escolha o idioma original. O destino é português brasileiro.
 4. Selecione as páginas e clique em **Traduzir selecionadas**. A ordem dos nomes é numérica: página 2 vem antes da página 10.
@@ -13,6 +13,16 @@ Aplicativo independente para Windows 10/11 de 64 bits. Traduza imagens baixadas 
 7. Use **×** na página para removê-la ou **Remover selecionadas do Quadro** para excluir várias da biblioteca. As cópias e traduções do aplicativo são removidas; os arquivos baixados de origem e as imagens já exportadas são preservados.
 
 **Parar após esta** termina a página atual e interrompe o restante da fila. Páginas com erro podem ser selecionadas e traduzidas novamente. Se não houver texto detectado, a imagem original é mantida e a fila mostra esse aviso.
+
+## Importar capítulos ZIP e CBZ
+
+Arraste um arquivo `.zip` ou `.cbz` para a janela, ou selecione-o em **Adicionar imagens ou capítulo**. O arquivo deve conter imagens PNG, JPEG, WebP, GIF ou BMP; pastas internas são aceitas. A importação roda localmente e não envia o capítulo para serviços online.
+
+As páginas são organizadas pela ordem natural do caminho dentro do arquivo. Os nomes exibidos incluem o capítulo e a pasta para distinguir páginas com o mesmo nome. Ao importar novamente um capítulo com o mesmo nome, o grupo recebe um sufixo numérico. A ordem é preservada quando o aplicativo abre novamente.
+
+São importadas cópias das imagens para a biblioteca; o ZIP/CBZ original é preservado. Diretórios, arquivos ocultos de sistema e arquivos auxiliares como `ComicInfo.xml` são ignorados. Cada página tem o conteúdo e a integridade ZIP verificados; páginas inválidas geram um aviso, mantendo as demais páginas importadas.
+
+Arquivos protegidos por senha não são suportados. Use Deflate ou armazenamento sem compressão. Os limites por arquivo são 500 imagens, 1 GiB de arquivo comprimido e 1 GiB descompactado, com no máximo 128 MiB por imagem e 10.000 entradas de diretório. As miniaturas e o leitor carregam imagens sob demanda, com até duas tarefas de imagem e um cache limitado, em vez de manter o capítulo inteiro na memória.
 
 ## Tradução e qualidade
 
@@ -72,7 +82,7 @@ npm --prefix desktop test
 npm --prefix desktop run build
 ```
 
-Saída: `desktop/dist/Quadro-Desktop-1.1.1.exe`. O build atualiza `desktop/engine/` com os arquivos da extensão e descomprime o OpenCV necessário ao Electron. Essa pasta gerada não é versionada. O empacotamento não publica nada nem assina pela Mozilla.
+Saída: `desktop/dist/Quadro-Desktop-1.2.0.exe`. O build atualiza `desktop/engine/` com os arquivos da extensão e descomprime o OpenCV necessário ao Electron. Essa pasta gerada não é versionada. O empacotamento não publica nada nem assina pela Mozilla.
 
 O teste de integração `node desktop/scripts/smoke.cjs`, executado a partir da raiz do repositório após instalar as dependências da raiz, usa Playwright, o Electron real, os modelos de OCR e a tradução online. Ele importa duas imagens com falas e um JPEG sem texto, traduz, lê em modo contínuo, exporta os resultados e verifica a restauração da biblioteca. As evidências ficam em `desktop/artifacts/`.
 

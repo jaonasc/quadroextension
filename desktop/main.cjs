@@ -3,10 +3,12 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { readArchive } = require('./archive-import.cjs');
 
 const IMAGE_TYPES = new Map([['.png','image/png'], ['.jpg','image/jpeg'], ['.jpeg','image/jpeg'], ['.webp','image/webp'], ['.gif','image/gif'], ['.bmp','image/bmp']]);
 const MAX_IMAGE_BYTES = 128 * 1024 * 1024;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
+const MAX_LIBRARY_IMAGES = 10000;
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: https: http:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 function resolveAsset(requestURL, root = __dirname) {
@@ -148,12 +150,13 @@ async function createStore(profile) {
   let catalog;
   try { catalog = JSON.parse(await fs.readFile(catalogPath, 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw new Error('Não foi possível ler o catálogo local.'); }
-  if (catalog !== undefined && (!Array.isArray(catalog) || catalog.length > 10000)) throw new Error('Catálogo local inválido.');
+  if (catalog !== undefined && (!Array.isArray(catalog) || catalog.length > MAX_LIBRARY_IMAGES)) throw new Error('Catálogo local inválido.');
   for (const entry of catalog || []) {
     if (!entry || !/^[a-f0-9-]{36}$/.test(entry.id) || typeof entry.name !== 'string' || !entry.name || path.basename(entry.name) !== entry.name || !IMAGE_TYPES.has(entry.extension) || ![...IMAGE_TYPES.values()].includes(entry.mime)) continue;
     const source = path.join(originals, entry.id + entry.extension);
     try { await contained(source); if (!(await fs.stat(source)).isFile()) continue; } catch { continue; }
-    images.set(entry.id, { id: entry.id, name: entry.name, path: source, mime: entry.mime });
+    const sortKey=typeof entry.sortKey==='string'&&entry.sortKey.length<=2048&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(entry.sortKey)?entry.sortKey:undefined;
+    images.set(entry.id, { id: entry.id, name: entry.name, path: source, mime: entry.mime,sortKey });
     if (['.png','.webp'].includes(entry.translatedExtension)) {
       const output = path.join(outputs, entry.id + entry.translatedExtension);
       try { await contained(output); if ((await fs.stat(output)).isFile()) translated.set(entry.id, { path: output, mime: entry.translatedExtension === '.png' ? 'image/png' : 'image/webp' }); } catch {}
@@ -161,7 +164,7 @@ async function createStore(profile) {
   }
   let catalogQueue = Promise.resolve();
   function saveCatalog() {
-    const serialized = JSON.stringify([...images.values()].map(entry => ({ id: entry.id, name: entry.name, extension: path.extname(entry.path), mime: entry.mime, translatedExtension: translated.has(entry.id) ? path.extname(translated.get(entry.id).path) : undefined })));
+    const serialized = JSON.stringify([...images.values()].map(entry => ({ id: entry.id, name: entry.name, extension: path.extname(entry.path), mime: entry.mime,sortKey:entry.sortKey, translatedExtension: translated.has(entry.id) ? path.extname(translated.get(entry.id).path) : undefined })));
     const next = catalogQueue.catch(() => {}).then(async () => {
       const temporary = catalogPath + '.' + crypto.randomUUID() + '.tmp';
       await fs.writeFile(temporary, serialized, { mode: 0o600 });
@@ -174,8 +177,27 @@ async function createStore(profile) {
     if (typeof id !== 'string' || !images.has(id)) throw new Error('Imagem não encontrada no catálogo local.');
     return images.get(id);
   }
+  const displayName=value=>String(value).replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,480);
+  async function addCopy(bytes,extension,name,sortKey){
+    if(images.size>=MAX_LIBRARY_IMAGES)throw new Error('A biblioteca atingiu 10.000 páginas. Remova páginas antes de importar mais.');
+    if(!IMAGE_TYPES.has(extension)||bytes.length>MAX_IMAGE_BYTES)throw new Error('Imagem inválida ou maior que 128 MB.');
+    const mime=imageMime(bytes),id=crypto.randomUUID(),stored=path.join(originals,id+extension);
+    await contained(originals);
+    await fs.writeFile(stored,bytes,{flag:'wx'});
+    const entry={id,name:displayName(name),path:stored,mime,sortKey};
+    images.set(id,entry);
+    try{await saveCatalog();}
+    catch(error){images.delete(id);await fs.unlink(stored).catch(()=>{});throw error;}
+    return {id,name:entry.name,...(sortKey?{sortKey}:{})};
+  }
+  function chapterLabel(source){
+    const base=displayName(path.parse(source).name).slice(0,120)||'Capítulo';
+    let label=base,next=2;
+    while([...images.values()].some(entry=>entry.name.toLocaleLowerCase().startsWith((label+' · ').toLocaleLowerCase()))){label=base+' ('+next+')';next++;}
+    return label;
+  }
   return {
-    async listPages() { return [...images.values()].map(entry => ({ id: entry.id, name: entry.name, translated: translated.has(entry.id) })); },
+    async listPages() { return [...images.values()].map(entry => ({ id: entry.id, name: entry.name, translated: translated.has(entry.id),...(entry.sortKey?{sortKey:entry.sortKey}:{}) })); },
     async deletePages(ids) {
       if (!Array.isArray(ids) || !ids.length || ids.length > 10000 || ids.some(id => typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id))) throw new Error('Lista de remoção inválida.');
       const entries = [...new Set(ids)].map(getImage);
@@ -206,24 +228,26 @@ async function createStore(profile) {
       return { ok: true, count: entries.length, cleanupFailed };
     },
     async importPaths(paths) {
-      if (!Array.isArray(paths) || paths.length > 500 || paths.some(p => typeof p !== 'string' || !path.isAbsolute(p))) throw new Error('Selecione até 500 caminhos absolutos de imagens.');
+      if (!Array.isArray(paths) || paths.length > 500 || paths.some(p => typeof p !== 'string' || !path.isAbsolute(p))) throw new Error('Selecione até 500 arquivos de imagens ou capítulos ZIP/CBZ.');
       const result = [];
       const errors = [];
       for (const source of paths) {
         try {
         const extension = path.extname(source).toLowerCase();
+        if(extension==='.zip'||extension==='.cbz'){
+          const label=chapterLabel(source);
+          const report=await readArchive(source,{maxImages:Math.min(500,MAX_LIBRARY_IMAGES-images.size)},async image=>{
+            const name=label+' · '+image.relativePath.replaceAll('/',' › ');
+            result.push(await addCopy(image.bytes,path.extname(image.relativePath).toLowerCase(),name,label+' · '+image.relativePath.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'')));
+          });
+          errors.push(...report.errors.map(error=>({name:displayName(label+' · '+error.name),error:error.error})));
+          continue;
+        }
         if (!IMAGE_TYPES.has(extension)) throw new Error(`Formato não suportado: ${path.basename(source)}`);
         const stat = await fs.stat(source);
         if (!stat.isFile() || stat.size > MAX_IMAGE_BYTES) throw new Error(`Arquivo inválido ou maior que 128 MB: ${path.basename(source)}`);
         const bytes = await fs.readFile(source);
-        const mime = imageMime(bytes);
-        const id = crypto.randomUUID();
-        const stored = path.join(originals, id + extension);
-        await fs.writeFile(stored, bytes, { flag: 'wx' });
-        const entry = { id, name: path.basename(source), path: stored, mime };
-        images.set(id, entry);
-        await saveCatalog();
-        result.push({ id, name: entry.name });
+        result.push(await addCopy(bytes,extension,path.basename(source)));
         } catch (error) { errors.push({ name: path.basename(source), error: error.message }); }
       }
       return errors.length ? { pages: result, errors } : result;
@@ -382,7 +406,7 @@ async function start() {
   }
   for (const name of ['listPages','deletePages','importPaths','readImage','loadSettings','saveSettings','savePage','readTranslated','readTranslation']) handle(name, store[name]);
   handle('chooseImages', async () => {
-    const result = await dialog.showOpenDialog(window, { title: 'Adicionar imagens', properties: ['openFile','multiSelections'], filters: [{ name: 'Imagens', extensions: ['png','jpg','jpeg','webp','gif','bmp'] }] });
+    const result = await dialog.showOpenDialog(window, { title: 'Adicionar imagens ou capítulos', properties: ['openFile','multiSelections'], filters: [{ name: 'Imagens e capítulos ZIP/CBZ', extensions: ['png','jpg','jpeg','webp','gif','bmp','zip','cbz'] },{ name:'Capítulos ZIP/CBZ',extensions:['zip','cbz'] },{name:'Imagens',extensions:['png','jpg','jpeg','webp','gif','bmp']}] });
     return result.canceled ? [] : store.importPaths(result.filePaths);
   });
   handle('exportPages', async ids => {
