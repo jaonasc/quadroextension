@@ -6,7 +6,7 @@
   const form = $('settingsForm');
   const field = name => form.elements.namedItem(name);
   const defaults = {
-    sourceLang: 'ja', targetLang: 'pt-BR', useOpenAI: false, freeTranslationProvider: 'google', aiReview: true,
+    sourceLang: 'ja', targetLang: 'pt-BR', useOpenAI: false, freeTranslationProvider: 'local', aiReview: true,
     openaiURL: 'https://integrate.api.nvidia.com/v1', openaiKey: '',
     openaiModel: 'google/gemma-3-12b-it', openaiPrompt: window.QuadroTranslation?.prompt || window.QuadroCore?.prompt || '',
     openaiExtraParams: '{}', mangaOCR: false, useYOLOForJapanese: true,
@@ -14,6 +14,139 @@
   };
   const state = { pages: [], current: null, settings: { ...defaults }, running: false, deleting: false, importing: false, stop: false, continuous: false, original: false, zoom: null };
   const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+  const storageKey = 'quadro.folders.v1';
+  const library = [];
+  let folders = [], active = '', action;
+  const dialog = $('folderDialog');
+  const locked = () => state.importing || state.deleting || state.running;
+  function persistFolders() {
+    try {
+      const assignments = library.filter(p => p.folder).map(p => [p.id, p.folder]);
+      localStorage.setItem(storageKey, JSON.stringify({ folders, active, assignments }));
+    } catch {
+      message('Não foi possível salvar a organização das pastas neste dispositivo.');
+    }
+  }
+  function folderOptions(select, excludeCurrent = false) {
+    const counts = new Map();
+    for (const page of library) counts.set(page.folder, (counts.get(page.folder) || 0) + 1);
+    select.replaceChildren(...['', ...folders].filter(name => !excludeCurrent || name !== active)
+      .map(name => new Option((name || 'Sem pasta') + ' · ' + (counts.get(name) || 0), name)));
+  }
+  let covers;
+  function showHub() {
+    if (locked()) return;
+    $('workspace').hidden = true;
+    $('hub').hidden = false;
+    $('hubCreate').disabled = false;
+    $('hubHint').textContent = 'Abra uma pasta para traduzir ou solte imagens e capítulos sobre a capa.';
+    queueImages?.disconnect(); readerImages?.disconnect();
+    $('queue').replaceChildren(); $('readerPages').replaceChildren();
+    covers?.disconnect();
+    covers = lazyImages($('hub'));
+    const grid = $('folderGrid');
+    grid.replaceChildren();
+    const collections = new Map(['', ...folders].map(name=>[name, []]));
+    for (const page of library) collections.get(page.folder).push(page);
+    for (const [name,pages] of collections) {
+      const card = node('button','folder-card');
+      card.dataset.folder = name;
+      const cover = node('div','folder-cover');
+      if (pages.length) {
+        const img = node('img'); img.alt = '';
+        cover.append(img);
+        covers.add(img,()=>originalImage(pages[0]),{release:true});
+      }
+      const count = pages.length, done = pages.filter(p=>p.status==='done').length;
+      card.title = name || 'Sem pasta';
+      card.append(cover,node('strong','',card.title),node('small','',count ?
+        count + (count===1?' página':' páginas') + ' · ' + done + (done===1?' traduzida':' traduzidas') : 'Pasta vazia'));
+      card.onclick = () => {
+        showFolder(name);
+        persistFolders();
+        message('Pasta aberta · ' + card.title);
+      };
+      card.ondragover = () => card.classList.add('dragging');
+      card.ondragleave = () => card.classList.remove('dragging');
+      grid.append(card);
+    }
+    covers.observe();
+  }
+  $('backHub').onclick = showHub;
+  $('hubCreate').onclick = () => $('newFolder').click();
+  $('hubSettings').onclick = () => openSettings();
+  function showFolder(name) {
+    covers?.disconnect();
+    $('folderGrid').replaceChildren();
+    $('hub').hidden = true;
+    $('workspace').hidden = false;
+    active = name;
+    state.pages = library.filter(page => page.folder === active);
+    const bookmark = bookmarks.get(name);
+    if (!state.pages.some(p => p.id === state.current) || !$('readerPages').childElementCount)
+      state.current = state.pages.find(p=>p.id===bookmark)?.id || state.pages[0]?.id || null;
+    folderOptions($('folder'));
+    $('folder').value = active;
+    $('reader').scrollTop = 0;
+    renderQueue(); renderReader();
+    if (state.continuous) alignCurrent();
+    if (state.current && state.current===bookmark) $('queue').querySelector('.active')?.scrollIntoView?.({block:'nearest'});
+  }
+  $('folder').onchange = () => {
+    if (locked()) return;
+    showFolder($('folder').value);
+    persistFolders();
+    message('Importações vão para ' + (active || 'Sem pasta') + '.');
+  };
+  const actions = { newFolder:'Nova pasta', renameFolder:'Renomear pasta', deleteFolder:'Excluir pasta', movePages:'Mover selecionadas' };
+  for (const [id, title] of Object.entries(actions)) $(id).onclick = () => {
+    action = id;
+    $('folderTitle').textContent = title;
+    $('folderName').hidden = id === 'movePages' || id === 'deleteFolder';
+    $('folderName').value = id === 'renameFolder' ? active : '';
+    $('destination').hidden = id !== 'movePages';
+    if (id === 'movePages') folderOptions($('destination'), true);
+    $('folderNote').textContent = id === 'deleteFolder' ? 'As páginas e traduções de “' + active + '” ficarão em Sem pasta.' : '';
+    $('folderSave').textContent = ({deleteFolder:'Excluir pasta', movePages:'Mover', newFolder:'Criar'})[id] || 'Salvar';
+    dialog.showModal();
+    if (!$('folderName').hidden) $('folderName').focus();
+  };
+  $('folderCancel').onclick = () => dialog.close();
+  $('folderForm').onsubmit = event => {
+    event.preventDefault();
+    if (locked()) return;
+    let next = active;
+    if (action === 'movePages') {
+      next = $('destination').value;
+      for (const page of state.pages) if (page.selected) page.folder = next;
+    } else if (action === 'deleteFolder') {
+      bookmarks.delete(active); saveReadingPreferences();
+      folders = folders.filter(f => f !== active);
+      next = '';
+      for (const page of state.pages) page.folder = next;
+    } else {
+      next = $('folderName').value.trim();
+      if (!next || ['Sem pasta', ...folders].some(f => !(action === 'renameFolder' && f === active) && !collator.compare(f, next))) {
+        $('folderNote').textContent = 'Escolha um nome único para a pasta.';
+        return;
+      }
+      if (action === 'renameFolder') {
+        if (bookmarks.has(active)) {
+          bookmarks.set(next, bookmarks.get(active));
+          bookmarks.delete(active);
+          saveReadingPreferences();
+        }
+        folders = folders.filter(f => f !== active);
+        for (const page of state.pages) page.folder = next;
+      }
+      folders.push(next);
+      folders.sort(collator.compare);
+    }
+    dialog.close();
+    showFolder(next);
+    message('Pasta aberta · ' + (next || 'Sem pasta'));
+    persistFolders();
+  };
   let queueImages = null;
   let readerImages = null;
   const imageCache = new Map();
@@ -125,6 +258,7 @@
         const result = task.small ? await thumbnail(source) : source;
         if (valid()) {
           img.src = result;
+          if (task.release) img.parentElement.style.minHeight = '';
           if(!task.small&&typeof img.decode==='function'){
             try{await img.decode();}
             catch(error){if(valid()&&img.getAttribute('src')===result)throw error;}
@@ -145,6 +279,9 @@
     const locked = state.running || state.deleting || state.importing;
     const selected = state.pages.filter(p => p.selected).length;
     const index = state.pages.findIndex(p => p.id === state.current);
+    $('backHub').disabled = $('folder').disabled = $('newFolder').disabled = locked;
+    $('renameFolder').disabled = $('deleteFolder').disabled = locked || !active;
+    $('movePages').disabled = locked || !selected || !folders.length;
     $('pageCount').textContent = state.pages.length;
     $('selectionCount').textContent = selected ? `${selected} selecionada${selected === 1 ? '' : 's'}` : 'Nenhuma selecionada';
     $('translateButton').disabled = locked || !selected;
@@ -160,6 +297,9 @@
     $('stopButton').disabled = state.stop;
     $('stopButton').textContent = state.stop ? 'Parando após esta…' : 'Parar após esta';
     $('statusDot').classList.toggle('busy', state.running || state.importing);
+    $('readingMode').disabled = locked || !state.current;
+    for (const [id,fit] of [['fitPage','page'],['fitWidth','width'],['comfort','comfort']])
+      $(id).setAttribute('aria-pressed',String(reading() && readingFit===fit));
     $('previousPage').disabled = index <= 0;
     $('nextPage').disabled = index < 0 || index >= state.pages.length - 1;
     $('pagePosition').textContent = `${index < 0 ? 0 : index + 1} / ${state.pages.length}`;
@@ -167,7 +307,7 @@
     $('emptyState').hidden = state.pages.length > 0;
     $('selectAll').textContent = selected && selected === state.pages.length ? 'Desmarcar tudo' : 'Selecionar tudo';
     for (const [id, active] of [['pageMode', !state.continuous], ['continuousMode', state.continuous], ['originalMode', state.original], ['translatedMode', !state.original]]) $(id).setAttribute('aria-pressed', String(active));
-    $('zoomLabel').textContent = state.zoom === null ? 'Largura' : `${state.zoom}%`;
+    $('zoomLabel').textContent = state.zoom === null ? (reading() ? '' : 'Largura') : `${state.zoom}%`;
   }
   function renderQueue() {
     queueImages?.disconnect(); queueImages = lazyImages($('queue'));
@@ -184,7 +324,7 @@
       queueImages.add(thumb, () => originalImage(page), { small: true });
       const details = node('div', 'page-details');
       details.append(node('div', 'page-name', page.name));
-      const status = node('span', `page-state ${page.status}`, page.noText ? 'Sem texto detectado · original mantido' : ({ pending: 'Pronta para traduzir', processing: 'Traduzindo…', done: '✓ Tradução pronta', error: 'Falha · selecione para tentar novamente' })[page.status]);
+      const status = node('span', `page-state ${page.status}`, page.noText ? 'Sem texto detectado · original mantido' : ({ pending: 'Pronta para traduzir', processing: 'Traduzindo…', done: '✓ Tradução pronta', error: 'Falha · ' + page.error })[page.status]);
       if (page.cleaning) status.textContent = 'Refazendo limpeza…';
       if (page.warning && !page.cleaning) { status.textContent += ' · aviso'; status.classList.add('warning'); }
       if (page.error || page.warning) status.title = page.error || page.warning;
@@ -220,32 +360,62 @@
       figure.style.width = state.zoom === null ? '100%' : `${state.zoom}%`;
       figure.style.maxWidth = state.zoom === null ? '100%' : 'none';
       const img = node('img'); img.alt = page.name; img.loading = 'lazy';
-      const caption = node('figcaption', page.warning ? 'page-warning' : '', page.error || (page.warning ? `${page.name} · ${page.warning}` : page.name));
-      figure.append(img, caption); fragment.append(figure);
-      readerImages.add(img, () => displayImage(page, original), { release: true, error: error => { caption.textContent = `Não foi possível abrir ${page.name}: ${errorText(error)}`; } });
+      const caption = node('figcaption', page.error ? 'page-error' : page.warning ? 'page-warning' : '', page.error || (page.warning ? `${page.name} · ${page.warning}` : page.name));
+      figure.append(img, caption);
+      if (!original && page.status === 'done' && api.readTranslation) {
+        const details = node('details', 'transcript');
+        const body = node('div');
+        details.append(node('summary', '', 'Ler falas ampliadas'), body);
+        details.ontoggle = async () => {
+          if (!details.open || body.childNodes.length) return;
+          body.textContent = 'Carregando…';
+          try {
+            const { boxes } = await api.readTranslation(page.id);
+            const lines = boxes.map(b => b.target?.trim()).filter(Boolean);
+            body.replaceChildren(...lines.map(line => node('p', '', line)));
+            if (!lines.length) body.textContent = 'Nenhuma fala salva.';
+          } catch { body.textContent = 'Não foi possível abrir as falas salvas.'; }
+        };
+        figure.append(details);
+      }
+      fragment.append(figure);
+      readerImages.add(img, () => displayImage(page, original), { release: true, error: error => { caption.classList.add('page-error'); caption.textContent = `Não foi possível abrir ${page.name}: ${errorText(error)}`; } });
     }
     $('readerPages').replaceChildren(fragment); readerImages.observe(); updateControls();
   }
   function selectPage(id) {
-    state.current = id; renderQueue();
+    state.current = id;
+    if (reading()) { updateControls(); rememberReading(); } else renderQueue();
     if (state.continuous) {
       Array.from($('readerPages').children).find(el => el.dataset.pageId === id)?.scrollIntoView?.({ block: 'start' });
     } else { renderReader(); $('reader').scrollTop = 0; }
+    if (reading()) { alignCurrent(); reader.focus({preventScroll:true}); }
   }
   function addPages(result, restoring = false) {
     const pages = Array.isArray(result) ? result : result?.pages || [];
+    let assignments = new Map();
+    if (restoring) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+        assignments = new Map(saved.assignments || []);
+        folders = (saved.folders || []).filter(f => typeof f === 'string' && f.trim());
+        active = folders.includes(saved.active) ? saved.active : '';
+      } catch { message('Não foi possível ler as pastas locais.'); }
+    }
     let added = 0;
     const errors = [...(result?.errors || [])];
     for (const item of pages) {
       if (item.error) { errors.push(item); continue; }
-      if (!item.id || state.pages.some(page => page.id === item.id)) continue;
-      state.pages.push({ id: item.id, name: item.name || 'Imagem', sortKey: item.sortKey, selected: true, status: restoring && item.translated ? 'done' : 'pending' }); added++;
+      if (!item.id || library.some(page => page.id === item.id)) continue;
+      const folder = restoring ? (folders.includes(assignments.get(item.id)) ? assignments.get(item.id) : '') : active;
+      library.push({ folder, id: item.id, name: item.name || 'Imagem', sortKey: item.sortKey, selected: true, status: restoring && item.translated ? 'done' : 'pending' }); added++;
     }
-    state.pages.sort((a, b) => collator.compare(a.sortKey || a.name, b.sortKey || b.name));
-    if (!state.current) state.current = state.pages[0]?.id || null;
-    renderQueue(); renderReader();
+    library.sort((a, b) => collator.compare(a.sortKey || a.name, b.sortKey || b.name));
+    if (restoring) { showHub(); return; }
+    showFolder(active);
     if (errors.length) message(`${added} imagem(ns) adicionada(s). ${errors.length} arquivo(s) não importado(s): ${errorText(errors[0].error || errors[0])}`);
     else if (added) message(restoring ? `${added} imagem(ns) restaurada(s) da sua biblioteca.` : `${added} imagem(ns) adicionada(s). Selecione as páginas e clique em Traduzir.`);
+    if (!restoring && added) persistFolders();
   }
   async function importFiles(load) {
     if (state.running || state.deleting || state.importing) return;
@@ -267,10 +437,13 @@
       if (!result?.ok) throw Error('Não foi possível remover as páginas.');
       const currentIndex = state.pages.findIndex(page => page.id === state.current);
       const removed = new Set(ids);
+      for (let i = library.length - 1; i >= 0; i--) if (removed.has(library[i].id)) library.splice(i, 1);
+      folderOptions($('folder')); $('folder').value = active;
       state.pages = state.pages.filter(page => !removed.has(page.id));
       if (removed.has(state.current)) state.current = state.pages[Math.min(currentIndex, state.pages.length - 1)]?.id || null;
       renderQueue(); renderReader();
       message(`${ids.length} página(s) removida(s) do Quadro. Arquivos originais preservados.${result.cleanupFailed ? ' Algumas cópias locais não puderam ser apagadas do disco.' : ''}`);
+      persistFolders();
     } catch (error) { message(`Falha ao remover: ${errorText(error)}`); }
     finally { state.deleting = false; updateControls(); }
   }
@@ -281,7 +454,7 @@
     const settings = JSON.parse(JSON.stringify(state.settings));
     const previousPages = [];
     state.running = true; state.stop = false; updateControls();
-    let completed = 0, failed = 0, warnings = 0;
+    let completed = 0, failed = 0, warnings = 0, firstError = '';
     try {
       message('Preparando o mecanismo de tradução e os modelos de OCR…');
       await window.QuadroEngine.ready(settings);
@@ -300,11 +473,11 @@
           const boxes = Array.isArray(result.boxes) ? result.boxes : [];
           previousPages.push({ sourceTexts: boxes.map(box => box.sourceOCR?.text || box.source || box.text || ''), translations: boxes.map(box => box.target || '') });
           if (previousPages.length > 2) previousPages.shift();
-        } catch (error) { page.status = 'error'; page.error = errorText(error); failed++; }
+        } catch (error) { page.status = 'error'; page.error = errorText(error); firstError ||= page.error; failed++; }
         renderQueue(); renderReader();
       }
       const remaining = pages.length - completed - failed;
-      message(`${state.stop ? 'Lote interrompido' : 'Lote concluído'} · ${completed} traduzida(s) · ${failed} com erro${warnings ? ` · ${warnings} com aviso` : ''}${remaining ? ` · ${remaining} aguardando` : ''}${failed ? '. Abra a página com erro para ver o motivo.' : ''}${warnings ? '. Abra a página com aviso para ver os detalhes.' : ''}`);
+      message(`${state.stop ? 'Lote interrompido' : 'Lote concluído'} · ${completed} traduzida(s) · ${failed} com erro${warnings ? ` · ${warnings} com aviso` : ''}${remaining ? ` · ${remaining} aguardando` : ''}${failed ? ' · ' + firstError : ''}${warnings ? '. Abra a página com aviso para ver os detalhes.' : ''}`);
     } catch (error) { message(`Não foi possível iniciar: ${errorText(error)}`); }
     finally { state.running = false; state.stop = false; updateControls(); }
   }
@@ -380,6 +553,10 @@
     if (state.importing) return;
     const profile = profileFromForm();
     const useOpenAI = field('translationMode').value === 'ai';
+    if (!useOpenAI && field('freeTranslationProvider').value === 'local' && !['en','ja'].includes(field('sourceLang').value)) {
+      $('settingsError').textContent = 'Para chinês ou coreano, escolha Google, MyMemory ou inteligência artificial.';
+      return;
+    }
     if (useOpenAI) {
       try { const url = new URL(profile.openaiURL); if (url.protocol !== 'https:' || url.username || url.password) throw Error(); }
       catch { $('settingsError').textContent = 'Informe uma URL HTTPS válida para a API.'; return; }
@@ -422,21 +599,187 @@
   $('settingsButton').addEventListener('click', openSettings);
   $('closeSettings').addEventListener('click', closeSettings); $('cancelSettings').addEventListener('click', closeSettings);
   $('settingsDialog').addEventListener('close', () => { field('openaiKey').value = ''; });
-  $('pageMode').addEventListener('click', () => { state.continuous = false; renderReader(); });
-  $('continuousMode').addEventListener('click', () => { state.continuous = true; renderReader(); });
-  $('originalMode').addEventListener('click', () => { state.original = true; renderReader(); });
-  $('translatedMode').addEventListener('click', () => { state.original = false; renderReader(); });
-  $('zoomIn').addEventListener('click', () => { state.zoom = Math.min(250, (state.zoom ?? 100) + 10); renderReader(); });
-  $('zoomOut').addEventListener('click', () => { state.zoom = Math.max(30, (state.zoom ?? 100) - 10); renderReader(); });
-  $('fitWidth').addEventListener('click', () => { state.zoom = null; renderReader(); });
-  function navigate(direction) { const index = state.pages.findIndex(p => p.id === state.current); if (state.pages[index + direction]) selectPage(state.pages[index + direction].id); }
-  $('previousPage').addEventListener('click', () => navigate(-1)); $('nextPage').addEventListener('click', () => navigate(1));
-  document.addEventListener('keydown', event => { if ($('settingsDialog').open || /INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return; if (event.key === 'ArrowLeft') navigate(-1); if (event.key === 'ArrowRight') navigate(1); });
-  document.addEventListener('dragenter', event => { event.preventDefault(); if (!state.running && !state.deleting && !state.importing && event.dataTransfer?.types?.includes('Files')) { dragDepth++; $('dropOverlay').hidden = false; } });
+  const reader = $('reader');
+  const workspace = $('workspace');
+  const reading = () => workspace.classList.contains('reading');
+  let previousZoom = null;
+  let readingFit = 'comfort';
+  let readingZoom = null;
+  const memoryKey = 'quadro.reading.v1';
+  const bookmarks = new Map();
+  try {
+    const saved = JSON.parse(localStorage.getItem(memoryKey) || '{}');
+    if (['page','comfort','width','zoom'].includes(saved.fit)) readingFit = saved.fit;
+    if (Number.isFinite(saved.zoom)) readingZoom = Math.max(30,Math.min(250,saved.zoom));
+    for (const [folder,id] of saved.pages || []) bookmarks.set(folder,id);
+  } catch { /* Reading remains available if browser storage is unavailable. */ }
+  function rememberReading() {
+    if (!reading() || !state.current) return;
+    bookmarks.set(active,state.current);
+    saveReadingPreferences();
+  }
+  function saveReadingPreferences() {
+    try {
+      localStorage.setItem(memoryKey, JSON.stringify({fit:readingFit,zoom:readingZoom,pages:[...bookmarks]}));
+    } catch { /* The in-memory bookmark still works for this session. */ }
+  }
+  function currentFigure() {
+    if (!state.continuous) return $('readerPages').firstElementChild;
+    return $('readerPages').children[state.pages.findIndex(p=>p.id===state.current)];
+  }
+  function alignCurrent() {
+    const figure = currentFigure();
+    if (figure) reader.scrollTop = figure.offsetTop;
+    reader.scrollLeft = Math.max(0,(reader.scrollWidth-reader.clientWidth)/2);
+  }
+  function resizePages(change) {
+    const figure = currentFigure();
+    const fraction = figure?.offsetHeight ? Math.max(0,reader.scrollTop-figure.offsetTop)/figure.offsetHeight : 0;
+    change();
+    workspace.dataset.fit = reading() ? readingFit : '';
+    for (const el of $('readerPages').children) {
+      el.style.width = (state.zoom ?? 100) + '%';
+      el.style.maxWidth = state.zoom === null ? '100%' : 'none';
+      el.style.minHeight = '';
+    }
+    alignCurrent();
+    if (figure && !(reading() && readingFit === 'page')) reader.scrollTop += fraction*figure.offsetHeight;
+    updateControls();
+    rememberReading();
+  }
+  function setReading(enabled) {
+    if (enabled === reading() || (enabled && $('readingMode').disabled)) return;
+    rememberReading();
+    resizePages(()=>{
+      workspace.classList.toggle('reading',enabled);
+      if (enabled) {
+        previousZoom = state.zoom;
+        state.zoom = readingZoom;
+        $('readerTools').insertBefore($('navigation'),$('fullScreen'));
+      } else {
+        state.zoom = previousZoom;
+        $('statusbar').append($('navigation'));
+        if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+      }
+    });
+    if (enabled) reader.focus({preventScroll:true});
+    else {
+      renderQueue();
+      $('queue').querySelector('.active')?.scrollIntoView?.({block:'nearest'});
+      $('readingMode').focus({preventScroll:true});
+    }
+  }
+  function changeFit(fit,zoom=null) {
+    resizePages(()=>{
+      state.zoom=zoom;
+      if (reading()) { readingFit=fit; readingZoom=zoom; }
+    });
+  }
+  function zoomBy(delta) {
+    const img=currentFigure()?.querySelector('img');
+    let base = state.zoom ?? 100;
+    if (reading() && img?.naturalHeight && reader.clientWidth && state.zoom === null) {
+      const width = readingFit === 'page'
+        ? Math.min(img.clientWidth, img.clientHeight * img.naturalWidth / img.naturalHeight)
+        : img.clientWidth;
+      base = Math.round(100 * width / reader.clientWidth);
+    }
+    changeFit('zoom',Math.min(250,Math.max(30,base+delta)));
+  }
+  function changeView(continuous,original) {
+    if (continuous===state.continuous && original===state.original) return;
+    state.continuous=continuous;
+    state.original=original;
+    renderReader();
+    alignCurrent();
+  }
+  function turnScreen(direction) {
+    const max = Math.max(0,reader.scrollHeight-reader.clientHeight);
+    if (!state.continuous && (direction>0 ? reader.scrollTop>=max-2 : reader.scrollTop<=1)) {
+      const before=state.current;
+      navigate(direction);
+      if (direction<0 && before!==state.current) {
+        const img=currentFigure()?.querySelector('img');
+        img?.addEventListener('load',()=>{
+          if (img.isConnected && reading()) reader.scrollTop=reader.scrollHeight;
+        },{once:true});
+      }
+    } else reader.scrollTop += direction * Math.round(reader.clientHeight*.88);
+  }
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch { $('fullScreen').textContent='Tela cheia indisponível'; }
+    reader.focus({preventScroll:true});
+  }
+  document.addEventListener('fullscreenchange',()=>{
+    $('fullScreen').textContent=document.fullscreenElement?'⛶ Restaurar':'⛶ Tela cheia';
+  });
+  $('readingMode').onclick=()=>setReading(true);
+  $('leaveReading').onclick=()=>setReading(false);
+  $('fullScreen').onclick=toggleFullscreen;
+  $('fitPage').onclick=()=>changeFit('page');
+  $('comfort').onclick=()=>changeFit('comfort');
+  $('fitWidth').onclick=()=>changeFit('width');
+  $('zoomIn').onclick=()=>zoomBy(10);
+  $('zoomOut').onclick=()=>zoomBy(-10);
+  $('pageMode').onclick=()=>changeView(false,state.original);
+  $('continuousMode').onclick=()=>changeView(true,state.original);
+  $('originalMode').onclick=()=>changeView(state.continuous,true);
+  $('translatedMode').onclick=()=>changeView(state.continuous,false);
+  reader.addEventListener('dblclick',event=>{
+    if (reading() && event.target.tagName==='IMG') changeFit(['zoom','width'].includes(readingFit)?'page':'width');
+  });
+  reader.addEventListener('scroll',()=>{
+    if (!state.continuous || !reading()) return;
+    const figures=$('readerPages').children;
+    if (!figures.length) return;
+    const mark=reader.scrollTop+reader.clientHeight*.35;
+    let first=0,last=figures.length-1;
+    while (first<last) {
+      const mid=Math.ceil((first+last)/2);
+      if (figures[mid].offsetTop<=mark) first=mid;
+      else last=mid-1;
+    }
+    const id=figures[first].dataset.pageId;
+    if (state.current!==id) { state.current=id; updateControls(); rememberReading(); }
+  });
+  function navigate(direction) {
+    const index=state.pages.findIndex(p=>p.id===state.current);
+    if (state.pages[index+direction]) selectPage(state.pages[index+direction].id);
+  }
+  $('previousPage').onclick=()=>navigate(-1);
+  $('nextPage').onclick=()=>navigate(1);
+  document.addEventListener('keydown',event=>{
+    if (!$('hub').hidden || dialog.open || $('settingsDialog').open || event.altKey || event.metaKey ||
+        event.ctrlKey || /INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return;
+    const key=event.key.toLowerCase();
+    if (key==='arrowleft' || key==='arrowright') navigate(key==='arrowleft'?-1:1);
+    else if (key==='l' && !event.repeat) setReading(!reading());
+    else if (!reading()) return;
+    else if (key==='escape') setReading(false);
+    else if (key==='f' && !event.repeat) toggleFullscreen();
+    else if (key==='1') changeFit('page');
+    else if (key==='2') changeFit('comfort');
+    else if (key==='3') changeFit('width');
+    else if (key==='+' || key==='=' || key==='-') zoomBy(key==='-'?-10:10);
+    else if (key==='pageup' || key==='pagedown' || (key===' ' && !/BUTTON|SUMMARY/.test(event.target.tagName)))
+      turnScreen(key==='pageup'||event.shiftKey?-1:1);
+    else return;
+    event.preventDefault();
+  });
+  document.addEventListener('dragenter', event => { event.preventDefault(); if (!reading() && $('hub').hidden && !state.running && !state.deleting && !state.importing && event.dataTransfer?.types?.includes('Files')) { dragDepth++; $('dropOverlay').hidden = false; } });
   document.addEventListener('dragover', event => { event.preventDefault(); });
   document.addEventListener('dragleave', event => { event.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; $('dropOverlay').hidden = true; } });
   document.addEventListener('drop', async event => {
     event.preventDefault(); dragDepth = 0; $('dropOverlay').hidden = true;
+    if (reading()) return;
+    if (!$('hub').hidden) {
+      const card = event.target.closest?.('.folder-card');
+      if (!card) { $('hubHint').textContent = 'Solte os arquivos sobre a pasta de destino.'; return; }
+      card.click();
+    }
     await importFiles(() => {
       const paths = Array.from(event.dataTransfer?.files || []).map(file => api.pathForFile(file)).filter(Boolean);
       return paths.length ? api.importPaths(paths) : [];
@@ -447,5 +790,5 @@
     state.settings = { ...defaults, ...settings, ...(window.QuadroProviders?.migrateRetired(settings || {}) || {}) };
     if (settings?.openaiPrompt == null || settings.openaiPrompt === window.QuadroCore?.prompt) state.settings.openaiPrompt = defaults.openaiPrompt;
     addPages(pages, true);
-  }).catch(error => message(`Falha ao carregar biblioteca ou configurações: ${errorText(error)}`));
+  }).catch(error => { $('hubHint').textContent = 'Falha ao carregar biblioteca ou configurações. ' + errorText(error); });
 })();

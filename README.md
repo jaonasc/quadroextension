@@ -4,7 +4,7 @@ Traduza o texto das imagens e leia as páginas em PT-BR. O projeto oferece duas 
 
 | | Quadro Desktop | Extensão Firefox |
 | --- | --- | --- |
-| Versão | 1.2.0 | 1.4.0 |
+| Versão | 1.4.0 | 1.4.0 |
 | Uso | Arrastar ou selecionar arquivos | Botão direito, atalho e galeria do site |
 | Leitor | Integrado, com biblioteca persistente | Outra guia para lotes traduzidos |
 | Plataforma | Windows 10/11, 64 bits | Firefox 142 ou superior |
@@ -12,16 +12,16 @@ Traduza o texto das imagens e leia as páginas em PT-BR. O projeto oferece duas 
 
 ## Baixar o aplicativo
 
-[**Quadro Desktop para Windows — versão 1.2.0**](https://github.com/jaonasc/quadroextension/releases/tag/v1.2.0)
+[**Quadro Desktop para Windows — versão 1.4.0**](https://github.com/jaonasc/quadroextension/releases/tag/v1.4.0)
 
-Baixe `Quadro-Desktop-1.2.0.exe` na seção **Assets** da release. O executável é portátil: não precisa de Firefox nem de Node.js instalado para usar. O botão **Code → Download ZIP** baixa o código-fonte, que precisa ser compilado para gerar o EXE.
+Baixe `Quadro-Desktop-1.4.0.exe` na seção **Assets** da release. O executável é portátil: não precisa de Firefox nem de Node.js instalado para usar. O botão **Code → Download ZIP** baixa o código-fonte, que precisa ser compilado para gerar o EXE.
 
 ## Usar o desktop
 
-1. Abra o EXE e arraste imagens ou capítulos ZIP/CBZ para a janela, ou clique em **Adicionar imagens ou capítulo**.
+1. Abra o EXE, entre em uma pasta ou crie uma nova. Arraste imagens ou capítulos ZIP/CBZ para a janela, ou clique em **Adicionar imagens ou capítulo**.
 2. Escolha o idioma original em **Configurações**. O destino é PT-BR.
 3. Selecione as páginas e clique em **Traduzir selecionadas**.
-4. Leia por página ou em modo contínuo, com zoom e comparação com o original.
+4. Pressione **L** para abrir o modo leitura e **F** para tela cheia. A última página fica marcada em cada pasta.
 5. Exporte as traduções ou remova páginas pelo **×** e por **Remover selecionadas do Quadro**.
 
 Aceita PNG, JPEG, WebP, GIF e BMP, além de capítulos ZIP e CBZ sem senha. Imagens animadas são processadas como um quadro estático. Os nomes são ordenados numericamente: a página 2 vem antes da 10. A biblioteca permanece disponível entre sessões. A exclusão remove as cópias do Quadro e preserva os arquivos de origem e os arquivos já exportados.
@@ -44,9 +44,9 @@ Use arquivos sem senha, com compressão Deflate ou sem compressão. Limites por 
 
 ## Tradução e qualidade
 
-O OCR e a composição rodam no computador. A tradução usa serviços online:
+O OCR e a composição rodam no computador. O desktop inclui modelos locais de tradução.
 
-- **Desktop grátis:** Google como padrão, com MyMemory como alternativa e aviso quando ela for usada. O modo Google é um serviço web experimental sem chave, sujeito a mudanças e limites; não é uma integração contratada com a API oficial Google Cloud.
+- **Desktop grátis** — O modo local traduz inglês e japonês sem internet. O japonês passa pelo inglês antes do português. Google e MyMemory são opções online sujeitas a limites de uso. Para chinês e coreano, escolha um provedor online.
 - **Extensão grátis:** MyMemory.
 - **IA com chave:** NVIDIA NIM, OpenRouter, Groq, Gemini e APIs compatíveis com chat OpenAI. Disponibilidade, limites e custos dependem do provedor e da conta.
 

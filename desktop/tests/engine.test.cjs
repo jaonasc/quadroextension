@@ -84,3 +84,27 @@ test('reclean refuses missing dialogue and disabled cleanup without rendering',a
   await assert.rejects(api.reclean('original',[],{textRepairMode:'none'}),/limpeza/i);
   assert.equal(calls.length,0);
 });
+
+test('local translation recognizes Latin text with default Japanese setting and makes no web requests', async()=>{
+  let localCalls=0;
+  const {api}=engine({
+    paddleOCR:async(_,lang)=>{assert.equal(lang,'en');return [{source:'Hello! How are you?'}];},
+    QuadroLocal:{translate:async(texts,lang)=>{
+      localCalls++;assert.equal(lang,'en');assert.equal(texts[0],'Hello! How are you?');
+      return ['Olá! Como vai?'];
+    }},
+    translateUsingMyMemory:async()=>{throw Error('unexpected online request');}
+  });
+  const output=await api.translate('image',{sourceLang:'ja',freeTranslationProvider:'local'});
+  assert.equal(output.boxes[0].target,'Olá! Como vai?');
+  assert.equal(localCalls,1);
+});
+test('free provider failures fall back to local translation, with a visible warning',async()=>{
+  const {api}=engine({
+    translateUsingMyMemory:async()=>{throw Error('HTTP 429');},
+    QuadroLocal:{translate:async()=>['Olá!']}
+  });
+  const output=await api.translate('image',{sourceLang:'en',freeTranslationProvider:'google'});
+  assert.equal(output.boxes[0].target,'Olá!');
+  assert.match(output.warning,/localmente/);
+});

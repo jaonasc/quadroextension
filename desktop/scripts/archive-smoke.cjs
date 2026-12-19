@@ -9,7 +9,7 @@ const directory=path.join(root,'artifacts','archive-smoke-'+stamp);fs.mkdirSync(
   const launch=()=>_electron.launch({executablePath:process.env.QUADRO_EXE||require('../node_modules/electron'),args:process.env.QUADRO_EXE?args:[root,...args],timeout:60000});
   let app=await launch();
   try{
-    let page=await app.firstWindow();
+    let page=await app.firstWindow(); await page.click('.folder-card');
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());
     await page.waitForFunction(()=>typeof globalThis.QuadroEngine==='object'&&!!document.querySelector('#queue .queue-empty'));
     const png=await page.evaluate(()=>{
@@ -37,7 +37,7 @@ const directory=path.join(root,'artifacts','archive-smoke-'+stamp);fs.mkdirSync(
     await page.waitForFunction(()=>{const image=document.querySelector('.reader-page:last-child img');return image?.complete&&image.naturalWidth===300;});
     assert.deepEqual(fs.readFileSync(chapter2),zip2);assert.deepEqual(fs.readFileSync(chapter10),zip10);
     fs.unlinkSync(chapter2);fs.unlinkSync(chapter10);
-    await app.close();app=await launch();page=await app.firstWindow();
+    await app.close();app=await launch();page=await app.firstWindow(); await page.click('.folder-card');
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());
     await page.waitForFunction(()=>document.querySelectorAll('.page-card').length===6);
     assert.deepEqual(await page.locator('.page-name').allTextContents(),expected);

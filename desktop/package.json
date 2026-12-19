@@ -1,6 +1,6 @@
 {
   "name": "quadro-desktop",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "description": "Quadro — tradução local de imagens",
   "author": "Quadro",
   "private": true,
@@ -12,8 +12,10 @@
     "build": "node scripts/build.cjs"
   },
   "devDependencies": {
+    "@huggingface/transformers": "3.8.1",
     "electron": "^40.0.0",
-    "electron-builder": "^26.0.12"
+    "electron-builder": "^26.0.12",
+    "esearch-ocr": "6.0.3"
   },
   "build": {
     "appId": "com.quadro.desktop",

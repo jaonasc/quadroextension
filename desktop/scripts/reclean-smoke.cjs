@@ -10,7 +10,7 @@ const output=path.join(root,'artifacts');
   const launch=()=>_electron.launch({executablePath:process.env.QUADRO_EXE||require('../node_modules/electron'),args:process.env.QUADRO_EXE?args:[root,...args],timeout:60000});
   let app=await launch();
   try{
-    let page=await app.firstWindow({timeout:60000});
+    let page=await app.firstWindow({timeout:60000}); await page.click('.folder-card');
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());
     await page.waitForFunction(()=>typeof globalThis.QuadroEngine?.reclean==='function');
     const saved=[{target:'A MESMA FALA EM PORTUGUÊS!',geometry:{X:220,Y:235,width:460,height:95},sourceOCR:{text:'HELLO! HOW ARE YOU? I AM HAPPY TODAY.',lines:[{geometry:{X:230,Y:245,width:440,height:35}},{geometry:{X:260,Y:290,width:380,height:35}}]}}];
@@ -24,7 +24,7 @@ const output=path.join(root,'artifacts');
     // Fully restart so metadata comes from disk, as it does on an old library.
     await app.close();
     app=await launch();
-    page=await app.firstWindow({timeout:60000});
+    page=await app.firstWindow({timeout:60000}); await page.click('.folder-card');
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());
     await page.waitForFunction(()=>document.querySelectorAll('.page-state.done').length===2);
     await app.evaluate(({net})=>{

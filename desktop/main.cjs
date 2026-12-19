@@ -422,7 +422,10 @@ async function start() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-frame-navigate', (event, url) => { if (!String(event.url || url).startsWith('quadro://app/')) event.preventDefault(); });
-    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => {
+      callback(permission === 'fullscreen' && contents === window.webContents &&
+        details.isMainFrame && details.requestingUrl === 'quadro://app/app/index.html');
+    });
     window.loadURL('quadro://app/app/index.html');
     return window;
   };

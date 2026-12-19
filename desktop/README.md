@@ -2,9 +2,31 @@
 
 Aplicativo independente para Windows 10/11 de 64 bits. Traduza imagens baixadas para português brasileiro e leia o capítulo no próprio programa. A extensão Firefox continua disponível separadamente na pasta `extensao/`.
 
+## Pastas e leitura na versão 1.4.0
+
+Crie uma pasta em **Minhas pastas** e arraste imagens ou capítulos ZIP/CBZ para a janela. O seletor mostra quantas páginas há em cada pasta. Arquivos antigos aparecem em **Sem pasta**. Para reorganizar a biblioteca, marque as páginas e use **Mover selecionadas**. A leitura, a tradução em lote e a exportação usam a pasta aberta. Excluir uma pasta devolve seu conteúdo a **Sem pasta**. Os nomes e vínculos das pastas ficam no perfil local do aplicativo.
+
+Use **Refazer limpeza** para atualizar páginas antigas a partir dos originais. O aplicativo procura o interior do balão, agrupa falas sobrepostas e ajusta as linhas ao espaço disponível. Em fundos complexos, a cobertura pode ocultar detalhes do desenho. Falas muito longas ainda podem ficar pequenas. Para ler em tamanho maior, abra **Ler falas ampliadas** abaixo da página traduzida. Essa transcrição fica no leitor e não é impressa na exportação.
+
+## Modo leitura no notebook
+
+Abra uma pasta, escolha a primeira página que quer ler e clique em **Modo leitura** na barra inferior ou pressione **L**. A barra lateral e as ferramentas de tradução ficam ocultas. O leitor lembra a última página de cada pasta e o ajuste de tamanho usado. O modo fica disponível quando o processamento em lote termina.
+
+| Tecla | Ação |
+| --- | --- |
+| L ou Esc | Voltar à pasta |
+| F | Alternar tela cheia |
+| 1 / 2 / 3 | Página inteira / Conforto / Ajustar largura |
+| + / − | Aumentar ou reduzir o zoom |
+| ← / → | Página anterior ou seguinte |
+| Espaço ou Page Down | Descer uma tela e, no fim da página, avançar |
+| Shift + Espaço ou Page Up | Voltar uma tela |
+
+Em **Contínuo**, role com o touchpad para ler o capítulo. Clique duas vezes na imagem para alternar entre a página inteira e a largura disponível.
+
 ## Abrir e usar
 
-1. Abra **Quadro-Desktop-1.2.0.exe**, na pasta `desktop/dist/`. É portátil: não precisa instalar Node.js, Firefox nem carregar extensão temporária.
+1. Abra **Quadro-Desktop-1.4.0.exe**, na pasta `desktop/dist/`. É portátil: não precisa instalar Node.js, Firefox nem carregar extensão temporária.
 2. Arraste as imagens para a janela ou clique em **Adicionar imagens**. Formatos aceitos: PNG, JPEG, WebP, GIF e BMP. Em imagens animadas, o processamento usa um quadro estático.
 3. Em **Configurações**, escolha o idioma original. O destino é português brasileiro.
 4. Selecione as páginas e clique em **Traduzir selecionadas**. A ordem dos nomes é numérica: página 2 vem antes da página 10.
@@ -28,7 +50,7 @@ Arquivos protegidos por senha não são suportados. Use Deflate ou armazenamento
 
 O app reutiliza uma cópia do OCR PaddleOCR, modelos ONNX, regras para mangá, reconstrução de fundo e renderizador da extensão. O motor é copiado durante o build; o código da extensão não é alterado pelo aplicativo.
 
-- **Grátis:** OCR no computador e escolha entre Google (padrão) e MyMemory. O modo Google usa um serviço web sem chave, experimental e sujeito a mudanças de disponibilidade; não é uma integração contratada com a API oficial Google Cloud. Em falhas de rede/limite/servidor/resposta inválida, pode usar MyMemory como alternativa e mostra um aviso. Não mistura nem publica uma página incompleta caso ambos falhem. No MyMemory, escolha o idioma original; não há detecção automática nesse serviço.
+- **Grátis** — Local é o padrão para inglês e japonês. Os modelos acompanham o executável e funcionam sem internet. A tradução de japonês passa pelo inglês, o que pode alterar nuances. Para chinês e coreano, selecione um provedor online. Google e MyMemory recebem as falas e podem limitar o uso. Em inglês e japonês, uma falha desses serviços aciona a tradução local. A versão nova preserva as configurações salvas. Para usar apenas o computador, selecione **Configurações → Gratuita → Local**.
 - **IA com chave:** NVIDIA NIM, OpenRouter, Groq, Gemini ou uma API compatível com chat OpenAI. A tradução envia todos os balões reconhecidos da página como uma cena, usando a política de tradução do aplicativo e suas instruções configuradas.
 - **Qualidade da IA:** a política nova prioriza sentido, negações, perguntas, nomes e linguagem brasileira natural. Usa as últimas duas páginas concluídas do lote como referência, sem reenviá-las para tradução; o contexto é limitado e descartado ao começar outro lote. Instruções personalizadas existentes são preservadas.
 - **Revisar tradução:** ativo por padrão, executa uma segunda chamada para comparar o rascunho com os originais e corrigir omissões, acréscimos e frases artificiais. A revisão aumenta tempo e pode aumentar custo conforme o provedor. Desmarque para usar uma chamada por página. Se a revisão falhar ou vier incompleta, a página não é publicada como revisada.
@@ -82,7 +104,7 @@ npm --prefix desktop test
 npm --prefix desktop run build
 ```
 
-Saída: `desktop/dist/Quadro-Desktop-1.2.0.exe`. O build atualiza `desktop/engine/` com os arquivos da extensão e descomprime o OpenCV necessário ao Electron. Essa pasta gerada não é versionada. O empacotamento não publica nada nem assina pela Mozilla.
+Saída: `desktop/dist/Quadro-Desktop-1.4.0.exe`. O build atualiza `desktop/engine/` com os arquivos da extensão e descomprime o OpenCV necessário ao Electron. Essa pasta gerada não é versionada. O empacotamento não publica nada nem assina pela Mozilla.
 
 O teste de integração `node desktop/scripts/smoke.cjs`, executado a partir da raiz do repositório após instalar as dependências da raiz, usa Playwright, o Electron real, os modelos de OCR e a tradução online. Ele importa duas imagens com falas e um JPEG sem texto, traduz, lê em modo contínuo, exporta os resultados e verifica a restauração da biblioteca. As evidências ficam em `desktop/artifacts/`.
 

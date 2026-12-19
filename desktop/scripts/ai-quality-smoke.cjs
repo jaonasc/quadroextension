@@ -25,7 +25,7 @@ const root=path.resolve(__dirname,'..');
       await quadroDesktop.importPaths(files);
       await quadroDesktop.saveSettings({sourceLang:'en',targetLang:'pt-BR',useOpenAI:true,openaiURL:endpoint,openaiModel:'controlled-test',aiReview:true,textRepairMode:'inpaint'});
     },{files,endpoint});
-    await page.reload();
+    await page.reload(); await page.click('.folder-card');
     await page.waitForFunction(()=>document.querySelectorAll('.page-card').length===2);
     await page.evaluate(()=>{
       window.paddleOCR=async()=>[{source:'I am happy today.',geometry:{X:220,Y:240,width:460,height:90},sourceOCR:{text:'I am happy today.',lines:[{geometry:{X:220,Y:240,width:460,height:90}}]}}];

@@ -1,0 +1,18 @@
+{
+  "en-ROMANCE": {
+    "config.json": "dc4f6f9ffbbf1196ff9e8329e5666fe190aef1b1c6806649d86b962b9bde292c",
+    "generation_config.json": "b743baabb7da4c1a2f19fe558bd6b4c0c7c3b0762fcb5ca7a48fe5a2c2219803",
+    "tokenizer.json": "31cabbd7e3857f21bcde266b0e84585ef3282133acce42d3765e8f31cb5f4040",
+    "tokenizer_config.json": "666d091bdf094d476aac60b645efd7d18cac468510f5c71b327b7ae937126e05",
+    "onnx/encoder_model_quantized.onnx": "b4ddfd9338ba3d7c6b9c2d1410ed94fb7e06741226918cef6148031101bbd019",
+    "onnx/decoder_model_merged_quantized.onnx": "b5f6d442da7fa69f9d500df90373d2fdca4f799c43696b41888353b5c3c8eb13"
+  },
+  "ja-en": {
+    "config.json": "d35476f1d3858883feec67e5a63ddc387452a70fda9c8e26db99c71aa2ad6a34",
+    "generation_config.json": "ed1bc2193210ca2a6dc9c144ea789936fed8a27113e01010d8e591f45f238912",
+    "tokenizer.json": "770ff2855437cf44f1f110550c5a9dca773253a167aeac36076b2073d259aa3b",
+    "tokenizer_config.json": "414e9e7e2492b95fa80f24ccb295645d35c4dd0a74d7ef8b89820c0c7e8ec356",
+    "onnx/encoder_model_quantized.onnx": "345262b16bcdda1468b0f3380c112b7ce79f731176b4b1d21f6edd5b2ae0d25c",
+    "onnx/decoder_model_merged_quantized.onnx": "b304d0014e4e1575437b6af95467b6cb54405d923732d8359113bd6dbbee93c0"
+  }
+}

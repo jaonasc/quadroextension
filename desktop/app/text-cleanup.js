@@ -3,7 +3,7 @@
 (function(root){
   'use strict';
   const median=values=>{values.sort((a,b)=>a-b);return values[Math.floor(values.length/2)];};
-  function balloonRegion(image,box){
+  function balloonRegion(image,box,layout=false){
     const w=image.width,h=image.height,source=image.data,g=box.geometry||{};
     const x=Number(g.X??g.x),y=Number(g.Y??g.y),bw=Number(g.width??g.Width),bh=Number(g.height??g.Height);
     if(![x,y,bw,bh].every(Number.isFinite)||bw<=0||bh<=0)return null;
@@ -11,7 +11,7 @@
     const lineHeight=heights.length?median(heights):Math.min(bh,24);
     const pad=Math.min(6,Math.max(3,Math.round(lineHeight*0.1)));
     const work={left:Math.max(0,Math.floor(x-pad)),top:Math.max(0,Math.floor(y-pad)),right:Math.min(w,Math.ceil(x+bw+pad)),bottom:Math.min(h,Math.ceil(y+bh+pad))};
-    const margin=Math.min(160,Math.max(16,Math.ceil(lineHeight*4),Math.ceil(bw*0.5)));
+    const margin=layout?320:Math.min(160,Math.max(16,Math.ceil(lineHeight*4),Math.ceil(bw*0.5)));
     const left=Math.max(0,Math.floor(x-margin)),top=Math.max(0,Math.floor(y-margin));
     const right=Math.min(w,Math.ceil(x+bw+margin)),bottom=Math.min(h,Math.ceil(y+bh+margin));
     const rw=right-left,rh=bottom-top,size=rw*rh;
@@ -137,7 +137,46 @@
       pixels.push(gy*w+gx);
     }
     if(pixels.length<(work.right-work.left)*(work.bottom-work.top)*0.5)return null;
-    return {pixels,color};
+    if(!layout)return {pixels,color};
+    // Do not infer a speech balloon from the page background.
+    const rows=[];
+    for(let yy=0;yy<rh;yy++)if(rowMax[yy]>=0)rows.push(yy);
+    if(!rows.length||!rows[0]||rows.at(-1)===rh-1||rowMin.includes(0)||rowMax.includes(rw-1))return null;
+    const cx=Math.floor(x+bw/2)-left,cy=Math.floor(y+bh/2)-top;
+    // Largest enclosed rectangle containing the OCR center. Each histogram
+    // bar is the vertical run of safe pixels ending on this scanline.
+    const heightsAt=new Int32Array(rw);
+    let rect=null,score=0;
+    for(const yy of rows){
+      const stack=[];
+      for(let xx=0;xx<=rw;xx++){
+        const p=yy*rw+xx;
+        const inside=xx<rw&&!outside[p]&&seen[p]!==3;
+        const height=inside?heightsAt[xx]+1:0;
+        if(xx<rw)heightsAt[xx]=height;
+        let start=xx;
+        while(stack.length&&stack.at(-1).height>height){
+          const bar=stack.pop();
+          start=bar.start;
+          const y0=yy+1-bar.height;
+          if(cx<start||cx>=xx||cy<y0||cy>yy)continue;
+          const width=xx-start-6,height=bar.height-6;
+          if(width<10||height<10||width*height<=score)continue;
+          score=width*height;
+          rect={x:left+start+3,y:top+y0+3,w:width,h:height};
+        }
+        if(height&&stack.at(-1)?.height!==height)stack.push({start,height});
+      }
+    }
+    if(!rect || rect.w*rect.h>Math.max(150000,bw*bh*50))return null;
+    // Include enclosed ink missed at the edges of a tight OCR detection.
+    for(const yy of rows)for(let xx=rowMin[yy];xx<=rowMax[yy];xx++){
+      const p=yy*rw+xx;
+      if(!outside[p]&&!interior[p]&&
+         xx+left>=x-lineHeight&&xx+left<x+bw+lineHeight&&
+         yy+top>=y-lineHeight&&yy+top<y+bh+lineHeight)pixels.push((top+yy)*w+left+xx);
+    }
+    return {pixels,color,rect,key:[left+rowMin[rows[0]],top+rows[0],best.pixels.length]};
   }
   function repair(image,boxes,fallback){
     const w=image.width,h=image.height;
@@ -232,7 +271,7 @@
     }
     return result;
   }
-  root.QuadroCleanup={repair};
+  root.QuadroCleanup={repair,balloonRegion};
   if(typeof root.repairLocalTextPixels==='function'){
     const original=root.repairLocalTextPixels;
     root.repairLocalTextPixels=function(ctx,boxes){

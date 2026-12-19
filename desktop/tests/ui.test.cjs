@@ -22,6 +22,9 @@ async function setup(overrides = {}, engine = {}, prepare = () => {}) {
   prepare(w);
   w.eval(fs.readFileSync(path.join(app, 'app.js'), 'utf8'));
   await flush(); await flush();
+  const cards = [...w.document.querySelectorAll('.folder-card')];
+  const active = JSON.parse(w.localStorage.getItem('quadro.folders.v1') || '{}').active || '';
+  cards.find(c=>c.dataset.folder===active)?.click(); await flush(); await flush();
   return { dom, w, $: id => w.document.getElementById(id), click: id => w.document.getElementById(id).click() };
 }
 
@@ -228,7 +231,7 @@ test('quality defaults migrate legacy prompts and preserve custom instructions',
     const t = await setup({ loadSettings: async () => stored });
     t.click('settingsButton'); const f = t.$('settingsForm');
     assert.equal(f.elements.openaiPrompt.value, expected);
-    assert.equal(f.elements.freeTranslationProvider.value, 'google');
+    assert.equal(f.elements.freeTranslationProvider.value, 'local');
     assert.equal(f.elements.aiReview.checked, true);
     t.dom.window.close();
   }
@@ -239,7 +242,8 @@ test('quality settings persist and free providers only appear in free mode', asy
   const t = await setup({ saveSettings: async value => { saved = value; } });
   t.click('settingsButton'); const f = t.$('settingsForm');
   assert.equal(t.$('freeSettings').hidden, false);
-  assert.match(t.$('freeSettings').textContent, /experimental/);
+  assert.match(t.$('freeSettings').textContent, /sem internet/);
+  assert.match(t.$('freeSettings').textContent, /limites de uso/);
   f.elements.freeTranslationProvider.value = 'mymemory'; f.elements.aiReview.checked = false;
   f.dispatchEvent(new t.w.Event('submit', { bubbles: true, cancelable: true })); await flush();
   assert.equal(saved.freeTranslationProvider, 'mymemory'); assert.equal(saved.aiReview, false);
@@ -429,4 +433,92 @@ test('per-page reclean ignores selection and rereads metadata after an engine fa
   assert.deepEqual(reads, ['1', '1']); assert.equal(saved.length, 1); assert.equal(saved[0].boxes[0].text, 'versão 2');
   assert.match(t.$('readerPages').querySelector('img').src, /1-reclean/); assert.equal(t.$('stopButton').hidden, true);
   t.dom.window.close();
+});
+
+test('folders persist across reloads, isolate imports, move pages and dissolve without deleting them', async () => {
+  const first = { id:'a', name:'1.png', translated:true };
+  const second = { id:'b', name:'2.png' };
+  const t = await setup({ listPages:async()=>[first], chooseImages:async()=>[second] });
+  t.click('newFolder');
+  t.$('folderName').value='Volume 1';
+  t.click('folderSave');
+  assert.equal(t.$('pageCount').textContent,'0');
+  t.click('importButton'); await flush();
+  assert.equal(t.$('currentName').textContent,second.name);
+  assert.equal(t.$('exportButton').disabled,true);
+  t.click('renameFolder'); t.$('folderName').value='Capítulo 2'; t.click('folderSave');
+  const saved=t.w.localStorage.getItem('quadro.folders.v1');
+  t.w.close();
+  const u=await setup({listPages:async()=>[first,second]}, {}, w=>w.localStorage.setItem('quadro.folders.v1',saved));
+  assert.equal(u.$('folder').value,'Capítulo 2');
+  assert.equal(u.$('currentName').textContent,second.name);
+  u.click('movePages'); u.click('folderSave');
+  assert.equal(u.$('pageCount').textContent,'2');
+  u.click('movePages'); u.click('folderSave');
+  u.click('deleteFolder'); u.click('folderSave');
+  assert.equal(u.$('folder').options.length,1);
+  assert.equal(u.$('pageCount').textContent,'2');
+  assert.equal(u.$('exportButton').disabled,false);
+  u.w.close();
+});
+
+test('hub hides translation tools until entering a folder and accepts drops on its cover', async () => {
+  const t=await setup({pathForFile:f=>f.path,importPaths:async paths=>paths.map(name=>({id:name,name}))});
+  t.click('backHub');
+  assert.equal(t.$('workspace').hidden,true);
+  t.click('hubCreate'); t.$('folderName').value='Mangá'; t.click('folderSave');
+  assert.equal(t.$('workspace').hidden,false);
+  t.click('backHub');
+  const card=t.w.document.querySelector('[data-folder="Mangá"]');
+  const drop=new t.w.Event('drop',{bubbles:true,cancelable:true});
+  Object.defineProperty(drop,'dataTransfer',{value:{files:[{path:'page.png'}]}});
+  card.dispatchEvent(drop);
+  await flush();
+  assert.equal(t.$('folder').value,'Mangá');
+  assert.equal(t.$('currentName').textContent,'page.png');
+  t.click('backHub');
+  assert.match(t.$('folderGrid').textContent,/1 página/);
+  t.w.document.querySelector('.folder-card').click();
+  assert.equal(t.$('pageCount').textContent,'0');
+  t.w.close();
+});
+
+test('reading mode hides workspace controls, restores zoom, and remembers the last page per folder', async()=>{
+  const pages=[{id:'a',name:'1.jpg'},{id:'b',name:'2.jpg'}];
+  const t=await setup({listPages:async()=>pages});
+  const key=key=>t.w.document.dispatchEvent(new t.w.KeyboardEvent('keydown',{key,bubbles:true}));
+  t.click('zoomIn');
+  key('l');
+  assert.ok(t.$('workspace').classList.contains('reading'));
+  assert.equal(t.$('navigation').parentElement,t.$('readerTools'));
+  assert.equal(t.$('workspace').dataset.fit,'comfort');
+  key('1');
+  assert.equal(t.$('workspace').dataset.fit,'page');
+  key('3');
+  assert.equal(t.$('workspace').dataset.fit,'width');
+  key('ArrowRight');
+  assert.equal(t.$('pagePosition').textContent,'2 / 2');
+  key('Escape');
+  assert.equal(t.$('navigation').parentElement,t.$('statusbar'));
+  assert.equal(t.$('zoomLabel').textContent,'110%');
+  t.click('backHub');
+  t.w.document.querySelector('.folder-card').click();
+  assert.equal(t.$('currentName').textContent,'2.jpg');
+  t.click('readingMode');
+  assert.equal(t.$('workspace').dataset.fit,'width');
+  t.click('leaveReading');
+  t.w.close();
+});
+
+test('empty folders and open settings do not enter reading mode',async()=>{
+  const t=await setup();
+  assert.equal(t.$('readingMode').disabled,true);
+  t.w.document.dispatchEvent(new t.w.KeyboardEvent('keydown',{key:'l'}));
+  assert.ok(!t.$('workspace').classList.contains('reading'));
+  t.w.close();
+  const u=await setup({listPages:async()=>[{id:'a',name:'1.jpg'}]});
+  u.click('settingsButton');
+  u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key:'l'}));
+  assert.ok(!u.$('workspace').classList.contains('reading'));
+  u.w.close();
 });
